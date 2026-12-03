@@ -1146,10 +1146,11 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $name = "Concat-$env:VERSION-windows-${{ matrix.arch }}"
+          $installer = "GreenWave-Editor-$env:VERSION-windows-${{ matrix.arch }}"
           function Sign($file) {
             if (-not $env:SIGNING_THUMBPRINT) { return }
             & $env:SIGNTOOL sign /sha1 $env:SIGNING_THUMBPRINT /s My /fd SHA256 `
-              /tr http://timestamp.digicert.com /td SHA256 /d Concat $file
+              /tr http://timestamp.digicert.com /td SHA256 /d "GreenWave Editor" $file
             if ($LASTEXITCODE -ne 0) { throw "signtool failed on $file" }
           }
           # The installer, from that folder: Inno Setup, which the x64
@@ -1164,18 +1165,18 @@ jobs:
           & $iscc "/DVersion=$env:VERSION" "/DArch=${{ matrix.inno }}" "/DSuffix=${{ matrix.arch }}" `
             "/DStage=$PWD\stage\$name" "/DOut=$PWD\stage" assets\windows\concat.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with $LASTEXITCODE" }
-          if (-not (Test-Path "stage\$name-setup.exe")) { throw "stage\$name-setup.exe is not there" }
-          Sign "stage\$name-setup.exe"
+          if (-not (Test-Path "stage\$installer-setup.exe")) { throw "stage\$installer-setup.exe is not there" }
+          Sign "stage\$installer-setup.exe"
           # And the .msi, with WiX, for the machines an administrator
           # deploys to. See assets/windows/concat.wxs.
           dotnet tool install --global wix --version $env:WIX_VERSION | Out-Null
           # No .wixpdb: everything in stage/ is published, and a debug
           # database for the installer is nothing a release should carry.
           wix build -arch ${{ matrix.wix }} -pdbtype none "-d" "Version=$env:VERSION" "-d" "Root=$PWD" "-d" "Stage=$PWD\stage\$name" `
-            -o "stage\$name.msi" assets\windows\concat.wxs
+            -o "stage\$installer.msi" assets\windows\concat.wxs
           if ($LASTEXITCODE -ne 0) { throw "WiX failed with $LASTEXITCODE" }
-          if (-not (Test-Path "stage\$name.msi")) { throw "stage\$name.msi is not there" }
-          Sign "stage\$name.msi"
+          if (-not (Test-Path "stage\$installer.msi")) { throw "stage\$installer.msi is not there" }
+          Sign "stage\$installer.msi"
           # The folder itself is not published: the two installers are.
           Remove-Item -Recurse -Force "stage\$name"
 
