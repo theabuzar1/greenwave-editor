@@ -766,7 +766,7 @@ index 302b2152aea3e181d2c67fc99cbf26d9e63f3f28..b40b44e2878e399f91223adb20984aab
                  Arguments="--software"
                  WorkingDirectory="INSTALLFOLDER"
 diff --git a/src/Cargo.lock b/src/Cargo.lock
-index ea411b1aad753bc292b32573e1a42ca14940535b..66cbc61a39df7f995263d651a2d1ab9fe4977ea7 100644
+index ea411b1aad753bc292b32573e1a42ca14940535b..65b50aedb6d8c4f3d1221922fa0328c52f1db31c 100644
 --- a/src/Cargo.lock
 +++ b/src/Cargo.lock
 @@ -1152,8 +1152,9 @@ dependencies = [
@@ -774,7 +774,7 @@ index ea411b1aad753bc292b32573e1a42ca14940535b..66cbc61a39df7f995263d651a2d1ab9f
  [[package]]
  name = "concat"
 -version = "0.2.13"
-+version = "0.3.0"
++version = "0.3.1"
  dependencies = [
 + "concat-agent",
   "concat-api",
@@ -998,7 +998,7 @@ index ea411b1aad753bc292b32573e1a42ca14940535b..66cbc61a39df7f995263d651a2d1ab9f
   "url",
   "webpki-roots 0.26.11",
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..880a2c4423f934e8e26b0175ba1047f71aca0a69 100644
+index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..d7ffe2f7feb454024577a04e94528c4ca32d4314 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -1006,7 +1006,7 @@ index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..880a2c4423f934e8e26b0175ba1047f7
  
  [workspace.package]
 -version = "0.2.13"
-+version = "0.3.0"
++version = "0.3.1"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
@@ -14008,7 +14008,7 @@ index 0000000000000000000000000000000000000000..74aa4b771d28fc40be79b7265a687795
 +        .to_string()
 +}
 diff --git a/src/crates/concat/src/lib.rs b/src/crates/concat/src/lib.rs
-index e679d7587db835b330837c7a66000a803f173dd7..f9174897e565c72c4a80f1dea29a5133e24986f9 100644
+index e679d7587db835b330837c7a66000a803f173dd7..5352848fdaa8d59eea90ca76d8a238ff1bcea41d 100644
 --- a/src/crates/concat/src/lib.rs
 +++ b/src/crates/concat/src/lib.rs
 @@ -31,6 +31,7 @@ mod ui {
@@ -14095,11 +14095,15 @@ index e679d7587db835b330837c7a66000a803f173dd7..f9174897e565c72c4a80f1dea29a5133
      // The same answers from the library's Captions page, on a desk.
      editor.on_captions_shown(on_window!(|state, shown: bool| {
          state.handle(Msg::Captions(CaptionsMsg::Shown(shown)));
-@@ -2743,6 +2813,7 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
+@@ -2743,6 +2813,11 @@ fn start(project: Option<std::path::PathBuf>, smoke: Smoke) -> Result<(), slint:
                          "export" => state.handle(Msg::Export(ExportMsg::Open)),
                          "template" => state.save_template(),
                          "speech" => state.handle(Msg::Speech(SpeechMsg::Open)),
-+                        "ai-edit" => state.ai.open_sheet(&state.prefs),
++                        "ai-edit" => {
++                            let key = state.prefs.ai_key.clone();
++                            let model = state.prefs.ai_model.clone();
++                            state.ai.open_sheet(key, model)
++                        }
                          "clear-cache" => state.clear_project_cache(),
                          "settings" => state.handle(Msg::Settings(SettingsMsg::Open)),
                          "close-project" => {
@@ -14171,10 +14175,10 @@ index be6a0c4c104b07ea2e68d607ca8b011b0c2e444e..5ba2edc38812af0311430ed9ab251118
              source: None,
 diff --git a/src/crates/concat/src/studio/ai.rs b/src/crates/concat/src/studio/ai.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4c90fb17c7a777db30c945f569043f12c9fd6b4d
+index 0000000000000000000000000000000000000000..1944087fe733f7022e3d5b62a638971eb6aff742
 --- /dev/null
 +++ b/src/crates/concat/src/studio/ai.rs
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,174 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -14187,7 +14191,6 @@ index 0000000000000000000000000000000000000000..4c90fb17c7a777db30c945f569043f12
 +
 +use slint::{ModelRc, SharedString, VecModel};
 +
-+use crate::prefs::Preferences;
 +use crate::ui::AiData;
 +
 +/// The model an untouched sheet asks for; the field takes any id.
@@ -14235,15 +14238,14 @@ index 0000000000000000000000000000000000000000..4c90fb17c7a777db30c945f569043f12
 +
 +impl AiSheet {
 +    /// Opens the sheet, seeding the key and model the preferences kept.
-+    pub fn open_sheet(&mut self, prefs: &Preferences) {
++    /// Takes them as values: the caller holds the studio borrowed, so a
++    /// `&Preferences` living on it would not clear the borrow checker.
++    pub fn open_sheet(&mut self, key: Option<String>, model: Option<String>) {
 +        if self.key.is_empty() {
-+            self.key = prefs.ai_key.clone().unwrap_or_default();
++            self.key = key.unwrap_or_default();
 +        }
 +        if self.model.is_empty() {
-+            self.model = prefs
-+                .ai_model
-+                .clone()
-+                .unwrap_or_else(|| DEFAULT_MODEL.to_string());
++            self.model = model.unwrap_or_else(|| DEFAULT_MODEL.to_string());
 +        }
 +        self.open = true;
 +    }
