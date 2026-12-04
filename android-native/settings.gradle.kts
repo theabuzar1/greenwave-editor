@@ -17,3 +17,23 @@ dependencyResolutionManagement {
 }
 rootProject.name = "concat-spike"
 include(":app")
+
+// GreenWave Store: the second brand patch. CI applies
+// .github/workflows/2-greenwave-brand.patch first, then Gradle applies this
+// one on top (name, backup and restore, UI work). On a plain checkout the
+// check fails and nothing is applied, so local builds are untouched.
+run {
+    val patch = file("brand/store.patch")
+    if (patch.exists()) {
+        val repo = rootDir.parentFile
+        fun git(vararg args: String): Int {
+            val proc = ProcessBuilder(listOf("git", "-C", repo.path) + args).redirectErrorStream(true).start()
+            proc.inputStream.readBytes()
+            return proc.waitFor()
+        }
+        if (git("apply", "--check", patch.absolutePath) == 0) {
+            git("apply", patch.absolutePath)
+            println("Applied brand/store.patch")
+        }
+    }
+}

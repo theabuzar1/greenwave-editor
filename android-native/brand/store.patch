@@ -1,0 +1,258 @@
+diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
+index e22c4683d343b7cebd4f0b226392f86ba5518f73..88e64ef072d239717f74df24f3d3c8b9dd1f2d9a 100644
+--- a/android-native/app/src/main/AndroidManifest.xml
++++ b/android-native/app/src/main/AndroidManifest.xml
+@@ -24,7 +24,7 @@
+ 
+     <application
+         android:name=".ConcatApplication"
+-        android:label="GreenWave Editor"
++        android:label="GreenWave Store"
+         android:icon="@mipmap/ic_launcher"
+         android:localeConfig="@xml/locales_config"
+         android:theme="@android:style/Theme.Material.NoActionBar">
+diff --git a/android-native/app/src/main/java/app/concat/editor/Backup.kt b/android-native/app/src/main/java/app/concat/editor/Backup.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2ffd8683e8627d402d3366b84808224b9f65dba
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/Backup.kt
+@@ -0,0 +1,122 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++package app.concat.editor
++
++import android.content.ContentValues
++import android.content.Context
++import android.net.Uri
++import android.os.Build
++import android.os.Environment
++import android.provider.MediaStore
++import java.io.File
++import java.io.OutputStream
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++import java.util.zip.ZipEntry
++import java.util.zip.ZipInputStream
++import java.util.zip.ZipOutputStream
++
++/**
++ * Backup and restore: one zip with the projects, the media they use and
++ * the app's language setting. The zip goes to Downloads; restore reads one
++ * the user picks. Same package, same folders, so a restored project finds
++ * its media where it left it. The Gemini key is not in the zip.
++ */
++object Backup {
++    private const val PROJECTS = "projects/"
++    private const val MEDIA = "media/"
++    private const val PREFS = "prefs/"
++    private val keptPrefs = listOf("app.concat.editor.language")
++
++    /** Writes the zip into Downloads (Android 10+) and returns its name, or its path on older phones. */
++    fun create(context: Context): String {
++        val app = context.concat
++        val name = "GreenWave-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date()) + ".zip"
++        val resolver = context.contentResolver
++        val values = ContentValues().apply {
++            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
++            put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
++                put(MediaStore.MediaColumns.IS_PENDING, 1)
++            }
++        }
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
++            // Before scoped storage: the app's own Downloads folder, no permission needed.
++            val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
++            val f = File(dir, name)
++            f.outputStream().use { out -> write(context, app.projectsDir, app.mediaDir, out) }
++            return f.absolutePath
++        }
++        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("Downloads would not make the file")
++        try {
++            resolver.openOutputStream(uri)?.use { out -> write(context, app.projectsDir, app.mediaDir, out) }
++                ?: error("Downloads would not open the file")
++            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
++        } catch (e: Exception) {
++            resolver.delete(uri, null, null)
++            throw e
++        }
++        return name
++    }
++
++    private fun write(context: Context, projects: File, media: File, out: OutputStream) {
++        ZipOutputStream(out.buffered(1 shl 16)).use { zip ->
++            zip.setLevel(1) // media is already compressed
++            zipTree(zip, projects, PROJECTS)
++            zipTree(zip, media, MEDIA)
++            val prefsDir = File(context.applicationInfo.dataDir, "shared_prefs")
++            for (p in keptPrefs) {
++                val f = File(prefsDir, "$p.xml")
++                if (f.isFile) zipFile(zip, f, "$PREFS${f.name}")
++            }
++        }
++    }
++
++    private fun zipTree(zip: ZipOutputStream, root: File, prefix: String) {
++        if (!root.isDirectory) return
++        root.walkTopDown().filter { it.isFile }.forEach { f ->
++            zipFile(zip, f, prefix + f.relativeTo(root).path.replace(File.separatorChar, '/'))
++        }
++    }
++
++    private fun zipFile(zip: ZipOutputStream, f: File, entry: String) {
++        zip.putNextEntry(ZipEntry(entry))
++        f.inputStream().use { it.copyTo(zip, 1 shl 16) }
++        zip.closeEntry()
++    }
++
++    /** Restores from a picked zip. Returns how many files were restored; throws if it is not a GreenWave backup. */
++    fun restore(context: Context, source: Uri): Int {
++        val app = context.concat
++        val roots = mapOf(
++            PROJECTS to app.projectsDir,
++            MEDIA to app.mediaDir,
++            PREFS to File(context.applicationInfo.dataDir, "shared_prefs").apply { mkdirs() },
++        )
++        var count = 0
++        var recognised = false
++        val input = context.contentResolver.openInputStream(source) ?: error("Could not open that file")
++        ZipInputStream(input.buffered(1 shl 16)).use { zip ->
++            while (true) {
++                val e = zip.nextEntry ?: break
++                if (e.isDirectory) continue
++                val prefix = roots.keys.firstOrNull { e.name.startsWith(it) } ?: continue
++                recognised = true
++                val rel = e.name.removePrefix(prefix)
++                if (prefix == PREFS && rel !in keptPrefs.map { "$it.xml" }) continue
++                val root = roots.getValue(prefix)
++                val target = File(root, rel).canonicalFile
++                // A zip entry must not climb out of its folder.
++                if (!target.path.startsWith(root.canonicalPath + File.separator)) continue
++                target.parentFile?.mkdirs()
++                target.outputStream().use { zip.copyTo(it, 1 shl 16) }
++                count++
++            }
++        }
++        if (!recognised) error("This is not a GreenWave backup")
++        return count
++    }
++}
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
+index 44b69fadf54769df1c68c99ac918719cbfe5f16c..d617482dc40ef44fd40b359bfe55ff9798a8e4a8 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
+@@ -279,7 +279,7 @@ fun ProjectsScreen(
+         item(span = { GridItemSpan(maxLineSpan) }) {
+             Column {
+                 Row(verticalAlignment = Alignment.CenterVertically) {
+-                    Text("GreenWave", style = ConcatType.display, color = ConcatColors.fg, modifier = Modifier.weight(1f))
++                    Text("GreenWave Store", style = ConcatType.display, color = ConcatColors.fg, modifier = Modifier.weight(1f))
+                     IconAction(ConcatIcons.Settings, stringResource(R.string.common_settings), onSettings)
+                 }
+                 if (ui.fake) {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
+index b69e168beffaff14e69c90c0bd5a4d0cd8905808..bc2f3ab853cda5564e31d6872abe537cd98af0ec 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
+@@ -108,6 +108,8 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
+             Modifier.fillMaxSize().padding(horizontal = 16.dp),
+             verticalArrangement = Arrangement.spacedBy(8.dp),
+         ) {
++            item { Heading("Backup and restore") }
++            item { BackupRow() }
+             item { Heading(stringResource(R.string.settings_language)) }
+             item { LanguageRow() }
+             item { Heading(stringResource(R.string.phoneSettings_captionsModels)) }
+@@ -178,6 +180,64 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
+     }
+ }
+ 
++/** Backup to a zip in Downloads, and restore from one the user picks. */
++@Composable
++private fun BackupRow() {
++    val context = LocalContext.current
++    val scope = androidx.compose.runtime.rememberCoroutineScope()
++    var status by remember { mutableStateOf<String?>(null) }
++    var busy by remember { mutableStateOf(false) }
++    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
++        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
++    ) { uri ->
++        if (uri != null) {
++            busy = true
++            status = "Restoring..."
++            scope.launch {
++                status = try {
++                    val n = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.concat.editor.Backup.restore(context, uri) }
++                    "Restored $n files. Close and reopen the app to see your projects."
++                } catch (e: Exception) {
++                    "Restore failed: ${e.message}"
++                }
++                busy = false
++            }
++        }
++    }
++    Column(
++        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface).padding(12.dp),
++        verticalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        Text(
++            "Saves your projects, their media and the language setting into one zip in Downloads. Restore reads that zip on this or a new install.",
++            color = Palette.muted, fontSize = 12.sp,
++        )
++        androidx.compose.material3.Button(
++            enabled = !busy,
++            modifier = Modifier.fillMaxWidth(),
++            onClick = {
++                busy = true
++                status = "Backing up..."
++                scope.launch {
++                    status = try {
++                        val name = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { app.concat.editor.Backup.create(context) }
++                        "Saved: $name"
++                    } catch (e: Exception) {
++                        "Backup failed: ${e.message}"
++                    }
++                    busy = false
++                }
++            },
++        ) { Text("Back up now") }
++        OutlinedButton(
++            enabled = !busy,
++            modifier = Modifier.fillMaxWidth(),
++            onClick = { picker.launch(arrayOf("application/zip", "application/octet-stream")) },
++        ) { Text("Restore from backup") }
++        status?.let { Text(it, color = Palette.text, fontSize = 12.sp) }
++    }
++}
++
+ /** The app's language: the phone's own, or one of the 27 Concat speaks. */
+ @Composable
+ private fun LanguageRow() {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
+index 30579c0f1d46a751887347f6bcebbacc8061ca09..a933b20b973e0a09a13bf3508cde0f24ecdbc38e 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
+@@ -31,7 +31,7 @@ import app.concat.editor.api.ClipKind
+  */
+ 
+ /** Surfaces, text, accent and status: the Green Wave site's cream and
+- * green (greenwave-editor.vercel.app), so app and site read as one. */
++ * green (greenwave-store.vercel.app), so app and site read as one. */
+ object ConcatColors {
+     val page = Color(0xFFF5F1E6)
+     val launchPanel = Color(0xFFEFE9DA)
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+index e162c6aa7ae0148f8572d358a488a238a490c571..d5ba80d2e677b60228f530c9b95a89735b61521e 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+@@ -16,7 +16,7 @@ import java.net.HttpURLConnection
+ import java.net.URL
+ 
+ /** Where the site says what the newest app is. */
+-const val VERSION_URL = "https://greenwave-editor.vercel.app/version.json"
++const val VERSION_URL = "https://greenwave-store.vercel.app/version.json"
+ 
+ /** A newer app the site offers. */
+ data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
