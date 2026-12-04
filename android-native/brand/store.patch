@@ -139,6 +139,151 @@ index 0000000000000000000000000000000000000000..e2ffd8683e8627d402d3366b84808224
 +        return count
 +    }
 +}
+diff --git a/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt b/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
+index 77521f435402ee296dff925c16faec0859f086a7..9aa74bba8eb93f6ca02702969990faa0aef4cf73 100644
+--- a/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
++++ b/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
+@@ -178,7 +178,18 @@ class ConcatApi(val engine: EngineBridge) {
+     }
+ 
+     /** The packages of one kind ("effect", "filter", "audio", "transition"), or all. */
++    private var looksLoaded = false
++
++    /** `catalogue.importLook`: a .cube colour table made a filter ([file]), or just the saved looks loaded. Returns the new id. */
++    suspend fun importLook(file: String? = null): String {
++        val request = method("catalogue.importLook").apply { if (file != null) put("file", file) }
++        val reply = request(request)
++        looksLoaded = true
++        return (reply as? JSONObject)?.optString("path").orEmpty()
++    }
++
+     suspend fun catalogue(kind: String? = null): List<PackageInfo> {
++        if (!looksLoaded) runCatching { importLook() }
+         val request = method("catalogue.list").apply { if (kind != null) put("kind", kind) }
+         return (request(request) as? JSONArray)?.objects()?.map(PackageInfo::from) ?: emptyList()
+     }
+diff --git a/android-native/app/src/main/java/app/concat/editor/api/Model.kt b/android-native/app/src/main/java/app/concat/editor/api/Model.kt
+index 0199f0857fd05e365129ec30db5965e033dcfdf2..a0c1835e0b0d676c1e9dc540eb5d0952533396fe 100644
+--- a/android-native/app/src/main/java/app/concat/editor/api/Model.kt
++++ b/android-native/app/src/main/java/app/concat/editor/api/Model.kt
+@@ -129,6 +129,8 @@ data class Clip(
+     val masks: List<JSONObject> = emptyList(),
+     /** The entrance (`in`), exit (`out`) and loop (`loop`), or none. */
+     val motion: JSONObject? = null,
++    /** Whether the background is taken away (the engine's cutout). */
++    val cutout: Boolean = false,
+ ) {
+     val end get() = start + duration
+ 
+@@ -243,6 +245,7 @@ data class ProjectView(
+                         crop = it.optJSONObject("crop"),
+                         masks = it.optJSONArray("masks")?.let { list -> (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) } }.orEmpty(),
+                         motion = it.optJSONObject("motion"),
++                        cutout = it.optBoolean("cutout"),
+                     )
+                 }.sortedBy { it.start },
+                 createdId = json.optString("createdId").ifEmpty { null },
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
+index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd1437aadf 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
+@@ -83,6 +83,11 @@ class CatalogueViewModel(application: Application) : AndroidViewModel(applicatio
+     private val _ui = MutableStateFlow(CatalogueUi())
+     val ui: StateFlow<CatalogueUi> = _ui
+ 
++    fun reload() {
++        _ui.update { it.copy(loaded = false, error = null) }
++        load()
++    }
++
+     fun load() {
+         if (_ui.value.loaded && _ui.value.error == null) return
+         viewModelScope.launch {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
+index 8f49c1cd90c76ee645295061aaaef7fa35001543..64959ace0880944254140607a94fa9fa05b2e773 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
+@@ -264,7 +264,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
+                     val roomW = maxWidth - 24.dp
+                     val roomH = maxHeight
+                     val (w, h) = if (roomW / roomH > aspect) Pair(roomH * aspect, roomH) else Pair(roomW, roomW / aspect)
+-                    Box(Modifier.size(w, h).background(Color.Black)) {
++                    Box(Modifier.size(w, h).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
+                         PreviewSurface(model, Modifier.fillMaxSize())
+                         if (ui.previewSlower) SlowerPreviewNote(Modifier.align(Alignment.BottomCenter))
+                         PreviewOverlay(
+@@ -692,6 +692,7 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
+         if (selected.placeable) add(Tool(ConcatIcons.Wand, stringResource(R.string.phoneClipLook_animation), active = panel == Panel.Animation, onClick = open(Panel.Animation)))
+         if (picture) add(Tool(ConcatIcons.Frame, stringResource(R.string.clipInspector_crop), active = panel == Panel.Crop, onClick = open(Panel.Crop)))
+         if (picture) add(Tool(ConcatIcons.MaskCircle, stringResource(R.string.mask_title), active = panel == Panel.Mask, onClick = open(Panel.Mask)))
++        if (picture && selected.kind == ClipKind.Video) add(Tool(ConcatIcons.Eye, "Remove BG", active = selected.cutout, onClick = m::toggleCutout))
+         if (picture) add(Tool(ConcatIcons.Pause, stringResource(R.string.timelinePane_freeze), onClick = m::freeze))
+         if (selected.kind == ClipKind.Video || selected.kind == ClipKind.Audio) {
+             val running = a.reversing
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
+index 9c0e85c9976c28186ad8c985c2b5a8cb035719ce..02240929aee308d1efb997e01177581f804c325b 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
+@@ -516,6 +516,14 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
+         change(t(label)) { apply(Commands.updateClip(clip.id, patch)) }
+     }
+ 
++    /** Remove the background (person model) or bring it back. Done at export. */
++    fun toggleCutout() {
++        val clip = selectedClip() ?: return
++        val cut = if (clip.cutout) JSONObject.NULL
++        else JSONObject().put("mode", "auto").put("subject", "person").put("feather", 0.01)
++        change("Remove background") { apply(JSONObject().put("op", "setClipCutout").put("clipId", clip.id).put("cutout", cut)) }
++    }
++
+     fun toggleMute() {
+         val clip = selectedClip() ?: return
+         change(t(if (clip.muted) R.string.phoneEditor_unmute else R.string.studio_mute)) { apply(Commands.updateClip(clip.id, JSONObject().put("muted", !clip.muted))) }
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
+index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7e508782a 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
+@@ -3,6 +3,7 @@
+ 
+ package app.concat.editor.ui.editor
+ 
++import kotlinx.coroutines.launch
+ import androidx.compose.foundation.background
+ import app.concat.editor.R
+ import androidx.compose.ui.res.stringResource
+@@ -260,7 +261,31 @@ fun PackagePanel(
+         stringResource(shelf.title),
+         onClose = onClose,
+         onConfirm = onClose,
+-        actions = { GhostButton(stringResource(R.string.common_all), onMore, icon = ConcatIcons.Search, height = 32.dp, modifier = Modifier.padding(end = Spacing.sm)) },
++        actions = {
++            if (shelf == Shelf.Filters) {
++                val ctx = androidx.compose.ui.platform.LocalContext.current
++                val lutScope = androidx.compose.runtime.rememberCoroutineScope()
++                val lutPicker = androidx.activity.compose.rememberLauncherForActivityResult(
++                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
++                ) { uri ->
++                    if (uri != null) lutScope.launch {
++                        val msg = try {
++                            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                                val out = java.io.File(ctx.cacheDir, "look-" + System.currentTimeMillis() + ".cube")
++                                ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
++                                out
++                            }
++                            (ctx.applicationContext as app.concat.editor.ConcatApplication).api.importLook(file.absolutePath)
++                            catalogue.reload()
++                            "LUT added to Filters"
++                        } catch (e: Exception) { "Could not import this LUT: " + (e.message ?: "bad file") }
++                        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
++                    }
++                }
++                GhostButton("Import LUT", { lutPicker.launch(arrayOf("*/*")) }, icon = ConcatIcons.Import, height = 32.dp, modifier = Modifier.padding(end = Spacing.xs))
++            }
++            GhostButton(stringResource(R.string.common_all), onMore, icon = ConcatIcons.Search, height = 32.dp, modifier = Modifier.padding(end = Spacing.sm))
++        },
+         padding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.xs),
+     ) {
+         when {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 index 44b69fadf54769df1c68c99ac918719cbfe5f16c..d617482dc40ef44fd40b359bfe55ff9798a8e4a8 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
@@ -256,3 +401,54 @@ index e162c6aa7ae0148f8572d358a488a238a490c571..d5ba80d2e677b60228f530c9b95a8973
  
  /** A newer app the site offers. */
  data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
+diff --git a/src/crates/concat-api/src/lib.rs b/src/crates/concat-api/src/lib.rs
+index 8ecef5008a98a1f08b6b17d73adb813c78d17483..89726e9266afcfb79738f1e5d810e684ec734127 100644
+--- a/src/crates/concat-api/src/lib.rs
++++ b/src/crates/concat-api/src/lib.rs
+@@ -505,6 +505,25 @@ impl Api {
+             }
+             Request::MediaImport { path, file } => view(self.import(&path, &file)?),
+             Request::CatalogueList { kind } => Ok(Reply::Packages(catalogue(kind.as_deref())?)),
++            Request::CatalogueImportLook { file } => {
++                let dir = self.dirs.effects();
++                let id = match file {
++                    Some(file) => {
++                        std::fs::create_dir_all(&dir).map_err(|e| ApiError::failed(e.to_string()))?;
++                        concat_effects::looks::import(&dir, std::path::Path::new(&file))
++                            .map_err(ApiError::failed)?
++                    }
++                    None => String::new(),
++                };
++                if dir.is_dir() {
++                    let _ = Catalogue::install(&dir);
++                }
++                Ok(Reply::Written(Written {
++                    path: id,
++                    width: 0,
++                    height: 0,
++                }))
++            }
+             Request::TemplateList => Ok(Reply::Templates(templates::list(&self.dirs.config))),
+             Request::ShapesList => Ok(Reply::Shapes(shape_cards())),
+             Request::ClipsBounds { path } => Ok(Reply::Bounds(self.bounds(&path)?)),
+diff --git a/src/crates/concat-api/src/message.rs b/src/crates/concat-api/src/message.rs
+index 8488a08f8191e1701e6645552bc3f5967988cd25..c425cfee9dcb440b5f8d04f377c7c74497fdc4fa 100644
+--- a/src/crates/concat-api/src/message.rs
++++ b/src/crates/concat-api/src/message.rs
+@@ -167,6 +167,16 @@ pub enum Request {
+         kind: Option<String>,
+     },
+ 
++    /// Installs the user's own looks, first importing the colour-table
++    /// (.cube) `file` when one is given. Without a file it only loads the
++    /// ones imported before. Replies with the new package's id.
++    #[serde(rename = "catalogue.importLook")]
++    CatalogueImportLook {
++        /// A .cube file, or nothing to just load the saved looks.
++        #[serde(default)]
++        file: Option<String>,
++    },
++
+     /// The template library.
+     #[serde(rename = "template.list")]
+     TemplateList,
