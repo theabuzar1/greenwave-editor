@@ -1,3 +1,763 @@
+diff --git a/README.md b/README.md
+index 0f81f23bb4e627909776f7feb7a02e3c21546021..93e9c0d711dafaeac99de9095296c6616359a529 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,13 @@
++# GreenWave Editor (fork of Concat)
++
++GreenWave Editor is the Green Wave Studio build of [Concat](https://github.com/jub0t/Concat),
++the free, open-source video editor by Jareer Abdullah, licensed AGPL-3.0-or-later.
++This fork carries GreenWave branding (name, icon, colors); the editor is Concat's,
++unchanged in features. All license files, copyright and SPDX headers, and
++THIRD_PARTY_NOTICES.md are kept intact. Source for every release we ship lives in
++this repository.
++
++---
+ <p align="center">
+   <img src="https://cdn.jsdelivr.net/gh/jub0t/Concat@main/assets/concat-mark-dark.png" alt="Concat" width="100" />
+ </p>
+diff --git a/android-native/app/build.gradle.kts b/android-native/app/build.gradle.kts
+index 6dc9611d245d31789929496888195d25f12d286d..d76b6ab1ffcf47ef33914723aa025fb6a102a4f5 100644
+--- a/android-native/app/build.gradle.kts
++++ b/android-native/app/build.gradle.kts
+@@ -33,7 +33,7 @@ android {
+ 
+     defaultConfig {
+         // The shipping app's id: this replaces the Slint app on the phone.
+-        applicationId = "app.concat.editor"
++        applicationId = "in.greenwavestudio.editor"
+         minSdk = 26
+         targetSdk = 35
+         versionCode = concatVersionCode
+diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
+index 8c6279c76ebd0d30c26fd400b10f7e0fcaeba757..e22c4683d343b7cebd4f0b226392f86ba5518f73 100644
+--- a/android-native/app/src/main/AndroidManifest.xml
++++ b/android-native/app/src/main/AndroidManifest.xml
+@@ -24,7 +24,7 @@
+ 
+     <application
+         android:name=".ConcatApplication"
+-        android:label="Concat"
++        android:label="GreenWave Editor"
+         android:icon="@mipmap/ic_launcher"
+         android:localeConfig="@xml/locales_config"
+         android:theme="@android:style/Theme.Material.NoActionBar">
+diff --git a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt b/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
+index 9d6c2fdc47ec40041d6054243407a29fdf63bad9..2fe7aa7bbfe5b4313ff36db4e78bb2e52320b03c 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
+@@ -40,7 +40,7 @@ class ConcatApplication : Application() {
+      * storage, which the phone's file manager shows, as the Slint app made
+      * them; the private files folder on a phone without one.
+      */
+-    val projectsDir: File get() = File(getExternalFilesDir(null) ?: filesDir, "Concat").apply { mkdirs() }
++    val projectsDir: File get() = File(getExternalFilesDir(null) ?: filesDir, "GreenWave").apply { mkdirs() }
+ 
+     /** Where picked files are copied: the engine reads paths, not content URIs. */
+     val mediaDir: File get() = File(filesDir, "media").apply { mkdirs() }
+diff --git a/android-native/app/src/main/java/app/concat/editor/MainActivity.kt b/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
+index 26e95eb057b6f7317d1e30c4905e301788965159..f6bdba4e6b38c4ad47d20c15b8ab097a610b0f67 100644
+--- a/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
++++ b/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
+@@ -10,7 +10,9 @@ import androidx.activity.ComponentActivity
+ import androidx.activity.SystemBarStyle
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -20,12 +22,18 @@ import androidx.lifecycle.lifecycleScope
+ import androidx.lifecycle.repeatOnLifecycle
+ import app.concat.editor.engine.Wakefulness
+ import app.concat.editor.ui.EngineFailedScreen
++import app.concat.editor.ui.ai.AiScreen
+ import app.concat.editor.ui.editor.EditorScreen
+ import app.concat.editor.ui.projects.ProjectsScreen
+ import app.concat.editor.ui.settings.SettingsScreen
+ import app.concat.editor.ui.settings.AppLanguage
+ import app.concat.editor.ui.theme.ConcatTheme
++import app.concat.editor.ui.update.UpdateInfo
++import app.concat.editor.ui.update.UpdateDialog
++import app.concat.editor.ui.update.fetchUpdate
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ 
+ /** Three screens: the projects, the editor on one of them, and settings. */
+ class MainActivity : ComponentActivity() {
+@@ -34,8 +42,8 @@ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         // Light bar icons over the dark theme, whatever the phone's own setting.
+         enableEdgeToEdge(
+-            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+-            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
++            statusBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
++            navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
+         )
+         super.onCreate(savedInstanceState)
+         // For a run driven over adb: --es open <project folder> [--es tool captions|speech]
+@@ -66,8 +74,19 @@ class MainActivity : ComponentActivity() {
+                 // A new editor each time a project opens, even the same one again.
+                 var session by rememberSaveable { mutableIntStateOf(0) }
+                 var settings by rememberSaveable { mutableStateOf(false) }
++                var ai by rememberSaveable { mutableStateOf(false) }
++                // Once at launch, off the main thread: a newer build on
++                // the site gets its "update kar lo" sheet; any failure
++                // is silent and the app opens as usual.
++                var update by remember { mutableStateOf<UpdateInfo?>(null) }
++                LaunchedEffect(Unit) {
++                    update = withContext(Dispatchers.IO) { fetchUpdate(this@MainActivity) }
++                }
++                UpdateDialog(update) { update = null }
+                 val path = open
+-                if (path == null && settings) {
++                if (path == null && ai) {
++                    AiScreen(onBack = { ai = false })
++                } else if (path == null && settings) {
+                     SettingsScreen(onBack = { settings = false })
+                 } else if (path == null) {
+                     ProjectsScreen(
+@@ -77,6 +96,7 @@ class MainActivity : ComponentActivity() {
+                             open = project
+                         },
+                         onSettings = { settings = true },
++                        onAi = { ai = true },
+                     )
+                 } else {
+                     EditorScreen(path, session, onClosed = {
+diff --git a/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt b/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
+index cf0e2d2df9cd9064fd61e812a8d64e635f0b4912..874faa0cc738ad9573f306be1fc12ea9a18b5dbb 100644
+--- a/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
++++ b/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
+@@ -32,6 +32,28 @@ interface EngineBridge {
+ 
+     /** The picture and sound of an open project. */
+     fun preview(projectPath: String): PreviewBridge
++
++    /**
++     * The Fully AI runner, or a bridge that only explains why this build
++     * cannot run one.
++     */
++    fun fullyAi(): FullyAiBridge = UnsupportedFullyAi()
++}
++
++/**
++ * Fully AI editing: one prompt and the picked clips in, the exported
++ * video's path out. `run` blocks for the run's whole length; call it off
++ * the main thread. `log` hears every step as a JSON line.
++ */
++interface FullyAiBridge {
++    /** Runs one edit; the reply is `{"done": "PATH"}` or `{"failed": "WHY"}`. */
++    fun run(prompt: String, clipsJson: String, exportTo: String, apiKey: String, model: String, log: (String) -> Unit): String
++}
++
++/** Where Fully AI cannot run: the in-memory stand-in's answer. */
++class UnsupportedFullyAi : FullyAiBridge {
++    override fun run(prompt: String, clipsJson: String, exportTo: String, apiKey: String, model: String, log: (String) -> Unit): String =
++        "{\"failed\":\"Fully AI needs the full app build\"}"
+ }
+ 
+ /** One project's picture and sound. */
+diff --git a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
+index 760be55e117b26fa78c9bc274197fcdc8c976272..d5f893b6cd8275ddc9d24205e0116f422bcad8a0 100644
+--- a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
++++ b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
+@@ -118,7 +118,7 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
+         val (w, h) = sized(width, height, choice.shortSide)
+         lastChoice = choice
+         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+-        val safe = title.replace(Regex("[^A-Za-z0-9 _-]"), "_").ifBlank { "Concat" }
++        val safe = title.replace(Regex("[^A-Za-z0-9 _-]"), "_").ifBlank { "GreenWave" }
+         val output = File(dir, "$safe-${System.currentTimeMillis()}.mp4")
+         return try {
+             val job = api.exportRun(path, output.absolutePath, w, h, choice.quality.crf, choice.quality.preset, choice.fps)
+@@ -172,13 +172,13 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
+             put(MediaStore.Video.Media.TITLE, title)
+             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+-                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/Concat")
++                put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/GreenWave")
+                 put(MediaStore.Video.Media.IS_PENDING, 1)
+             } else {
+                 // Before scoped storage the row names its file, which needs
+                 // WRITE_EXTERNAL_STORAGE (declared up to API 28).
+                 @Suppress("DEPRECATION")
+-                val movies = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "Concat").apply { mkdirs() }
++                val movies = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES), "GreenWave").apply { mkdirs() }
+                 @Suppress("DEPRECATION")
+                 put(MediaStore.Video.Media.DATA, File(movies, file.name).absolutePath)
+             }
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6b6bee7dfa5bf0e315db49e1cb03c89e76b56c56
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt
+@@ -0,0 +1,264 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++package app.concat.editor.ui.ai
++
++import android.content.Context
++import android.os.Environment
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.PickVisualMediaRequest
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.safeDrawingPadding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.ArrowDropDown
++import androidx.compose.material3.Button
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateListOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.input.KeyboardType
++import androidx.compose.ui.text.input.PasswordVisualTransformation
++import androidx.compose.ui.unit.dp
++import app.concat.editor.concat
++import app.concat.editor.ui.icons.ConcatIcons
++import app.concat.editor.ui.theme.ConcatColors
++import app.concat.editor.ui.theme.ConcatType
++import app.concat.editor.ui.theme.Spacing
++import java.io.File
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import org.json.JSONObject
++
++/**
++ * Fully AI editing: the user writes the video they want, picks their
++ * clips, and the agent makes and exports the edit. The Gemini key is the
++ * user's own (free from Google AI Studio); it stays in this app's
++ * private settings and goes only to Google, over HTTPS, when a run
++ * starts.
++ */
++/** The Gemini free-tier ids on offer, live from the API docs (checked 2026-12-04). */
++val GEMINI_MODELS = listOf("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview")
++
++@Composable
++fun AiScreen(onBack: () -> Unit) {
++    val context = LocalContext.current
++    val app = context.concat
++    val prefs = remember { context.getSharedPreferences("fully_ai", Context.MODE_PRIVATE) }
++    var prompt by remember { mutableStateOf("") }
++    var apiKey by remember { mutableStateOf(prefs.getString("key", "") ?: "") }
++    // The free-tier Gemini ids the run tries, first one the default. A
++    // stored id that was never real (an earlier build shipped one) is
++    // forgotten, so the phone heals itself without a reinstall.
++    var model by remember {
++        val stored = prefs.getString("model", null)?.trim().orEmpty()
++        mutableStateOf(stored.takeIf { it.isNotEmpty() && it != "gemini-3.8-flash" } ?: GEMINI_MODELS.first())
++    }
++    var clips by remember { mutableStateOf<List<File>>(emptyList()) }
++    var running by remember { mutableStateOf(false) }
++    var progress by remember { mutableStateOf<Float?>(null) }
++    var done by remember { mutableStateOf<String?>(null) }
++    var failed by remember { mutableStateOf<String?>(null) }
++    val log = remember { mutableStateListOf<String>() }
++    val logState = rememberLazyListState()
++    val scope = rememberCoroutineScope()
++
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { uris ->
++        if (uris.isNotEmpty()) {
++            scope.launch {
++                val copied = withContext(Dispatchers.IO) {
++                    uris.mapNotNull { uri -> copyIn(context, uri) }
++                }
++                clips = clips + copied
++            }
++        }
++    }
++
++    LaunchedEffect(log.size) {
++        if (log.isNotEmpty()) logState.animateScrollToItem(log.size - 1)
++    }
++
++    Column(
++        Modifier.fillMaxSize().background(ConcatColors.page).safeDrawingPadding().padding(Spacing.lg),
++        verticalArrangement = Arrangement.spacedBy(Spacing.md),
++    ) {
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Text("AI edit", style = ConcatType.display, color = ConcatColors.fg, modifier = Modifier.weight(1f))
++            OutlinedButton(onClick = onBack, enabled = !running) { Text("Back") }
++        }
++        Text(
++            " likho, clips chuno - AI poora video banake export karega. Videos phone se bahar nahi jaate.",
++            style = ConcatType.caption,
++            color = ConcatColors.fgDim,
++        )
++
++        OutlinedTextField(
++            value = prompt,
++            onValueChange = { prompt = it },
++            label = { Text("Kaisa video chahiye?") },
++            placeholder = { Text("e.g. 30 second reel of the trip with captions and upbeat music") },
++            modifier = Modifier.fillMaxWidth(),
++            minLines = 2,
++            enabled = !running,
++        )
++
++        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
++            OutlinedButton(
++                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
++                enabled = !running,
++            ) { Text(if (clips.isEmpty()) "Pick clips" else "${clips.size} clips - add more") }
++            if (clips.isNotEmpty() && !running) {
++                OutlinedButton(onClick = { clips = emptyList() }) { Text("Clear") }
++            }
++        }
++        if (clips.isNotEmpty()) {
++            Text(clips.joinToString("\n") { it.name }, style = ConcatType.caption, color = ConcatColors.fgMuted)
++        }
++
++        OutlinedTextField(
++            value = apiKey,
++            onValueChange = {
++                apiKey = it.trim()
++                prefs.edit().putString("key", apiKey).apply()
++            },
++            label = { Text("Gemini API key (free - Google AI Studio)") },
++            modifier = Modifier.fillMaxWidth(),
++            singleLine = true,
++            visualTransformation = PasswordVisualTransformation(),
++            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
++            enabled = !running,
++        )
++        var modelMenu by remember { mutableStateOf(false) }
++        Box {
++            OutlinedTextField(
++                value = model,
++                onValueChange = {
++                    model = it.trim()
++                    prefs.edit().putString("model", model).apply()
++                },
++                label = { Text("Model") },
++                modifier = Modifier.fillMaxWidth(),
++                singleLine = true,
++                enabled = !running,
++                trailingIcon = {
++                    IconButton(onClick = { modelMenu = true }, enabled = !running) {
++                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Model chunein")
++                    }
++                },
++            )
++            DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
++                GEMINI_MODELS.forEach { choice ->
++                    DropdownMenuItem(
++                        text = { Text(choice) },
++                        onClick = {
++                            model = choice
++                            prefs.edit().putString("model", choice).apply()
++                            modelMenu = false
++                        },
++                    )
++                }
++            }
++        }
++
++        Button(
++            onClick = {
++                running = true
++                progress = null
++                done = null
++                failed = null
++                log.clear()
++                val exportTo = File(
++                    context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir,
++                    "GreenWave AI ${System.currentTimeMillis()}.mp4",
++                ).absolutePath
++                val clipsJson = clips.joinToString(",", "[", "]") { "{\"path\":${JSONObject.quote(it.absolutePath)}}" }
++                scope.launch {
++                    val reply = withContext(Dispatchers.IO) {
++                        runCatching {
++                            app.api.engine.fullyAi().run(prompt, clipsJson, exportTo, apiKey, model) { line ->
++                                handle(line, { step -> log.add(step) }, { f -> progress = f })
++                            }
++                        }.getOrElse { "{\"failed\":${JSONObject.quote(it.message ?: "the run failed")}}" }
++                    }
++                    val parsed = runCatching { JSONObject(reply) }.getOrNull()
++                    done = parsed?.optString("done")?.takeIf { it.isNotEmpty() }
++                    failed = parsed?.optString("failed")?.takeIf { it.isNotEmpty() }
++                    running = false
++                    progress = null
++                }
++            },
++            enabled = !running && prompt.isNotBlank() && clips.isNotEmpty() && apiKey.isNotBlank(),
++            modifier = Modifier.fillMaxWidth(),
++        ) {
++            if (running) {
++                CircularProgressIndicator(Modifier.height(18.dp), strokeWidth = 2.dp)
++                Spacer(Modifier.padding(4.dp))
++                Text(progress?.let { "Exporting ${(it * 100).toInt()}%" } ?: "AI is editing...")
++            } else {
++                Text("Make my video")
++            }
++        }
++
++        done?.let {
++            Text("Done! Saved to:\n$it", style = ConcatType.body, color = ConcatColors.accent)
++        }
++        failed?.let {
++            Text("Could not finish: $it", style = ConcatType.body, color = ConcatColors.danger)
++        }
++
++        LazyColumn(
++            state = logState,
++            modifier = Modifier.fillMaxWidth().weight(1f).background(ConcatColors.panel, RoundedCornerShape(12.dp)).padding(Spacing.md),
++            verticalArrangement = Arrangement.spacedBy(6.dp),
++        ) {
++            items(log) { line -> Text(line, style = ConcatType.caption, color = ConcatColors.fgDim) }
++        }
++    }
++}
++
++/** One log line from the runner: `{"step": "..."}` or `{"exporting": 0.4}`. */
++private inline fun handle(json: String, onStep: (String) -> Unit, onProgress: (Float) -> Unit) {
++    val parsed = runCatching { JSONObject(json) }.getOrNull() ?: return
++    parsed.optString("step").takeIf { it.isNotEmpty() }?.let(onStep)
++    if (parsed.has("exporting")) onProgress(parsed.optDouble("exporting").toFloat())
++}
++
++/** A picked clip copied into the app's media folder: the engine reads paths. */
++private fun copyIn(context: Context, uri: android.net.Uri): File? = runCatching {
++    val name = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { null } ?: "clip"
++    val target = File(context.concat.mediaDir, "${System.currentTimeMillis()}-$name")
++    context.contentResolver.openInputStream(uri)?.use { input ->
++        target.outputStream().use { input.copyTo(it) }
++    } ?: return null
++    target
++}.getOrNull()
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
+index 5e04f1d7bd198a2bd7f699e17e07236d00179c12..9c0e85c9976c28186ad8c985c2b5a8cb035719ce 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
+@@ -749,7 +749,7 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
+             } catch (error: Exception) {
+                 Log.w(TAG, "save before export failed", error)
+             }
+-            exports.start(path, view.name.ifBlank { "Concat" }, view.width, view.height, choice)
++            exports.start(path, view.name.ifBlank { "GreenWave" }, view.width, view.height, choice)
+                 .onFailure { say(it.message ?: t(R.string.phoneEditor_exportNotStarted)) }
+         }
+     }
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
+index 54e5c039798fa4a348b973318a2d12b6a5d7c080..44b69fadf54769df1c68c99ac918719cbfe5f16c 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
+@@ -256,6 +256,7 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
+ fun ProjectsScreen(
+     onOpen: (path: String, tool: String?) -> Unit,
+     onSettings: () -> Unit = {},
++    onAi: () -> Unit = {},
+     model: ProjectsViewModel = viewModel(),
+ ) {
+     val ui by model.ui.collectAsStateWithLifecycle()
+@@ -278,7 +279,7 @@ fun ProjectsScreen(
+         item(span = { GridItemSpan(maxLineSpan) }) {
+             Column {
+                 Row(verticalAlignment = Alignment.CenterVertically) {
+-                    Text("Concat", style = ConcatType.display, color = ConcatColors.fg, modifier = Modifier.weight(1f))
++                    Text("GreenWave", style = ConcatType.display, color = ConcatColors.fg, modifier = Modifier.weight(1f))
+                     IconAction(ConcatIcons.Settings, stringResource(R.string.common_settings), onSettings)
+                 }
+                 if (ui.fake) {
+@@ -292,6 +293,7 @@ fun ProjectsScreen(
+                 QuickAction(ConcatIcons.Rows, stringResource(R.string.mediaPane_autoCaptions), Modifier.weight(1f)) { creating = "captions" }
+                 QuickAction(ConcatIcons.Waveform, stringResource(R.string.speech_textToSpeech), Modifier.weight(1f)) { creating = "speech" }
+                 QuickAction(ConcatIcons.Slot, stringResource(R.string.mediaPane_templates), Modifier.weight(1f)) { templates = true }
++                QuickAction(ConcatIcons.Wand, "AI edit", Modifier.weight(1f)) { onAi() }
+             }
+         }
+         item(span = { GridItemSpan(maxLineSpan) }) {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
+index aafbea0ac08d750e690d53863bb2ee75d3cdad49..b69e168beffaff14e69c90c0bd5a4d0cd8905808 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
+@@ -131,13 +131,13 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
+                     var copied by remember { mutableStateOf(false) }
+                     TextButton(onClick = {
+                         val details = listOf(
+-                            "Concat ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
++                            "GreenWave ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                             "Engine ${version?.concat ?: "?"}, API ${version?.apiVersion ?: "?"}" + if (model.fake) ", in memory" else "",
+                             "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})",
+                             "ABI ${android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "?"}",
+                         ).joinToString("\n")
+                         context.getSystemService(android.content.ClipboardManager::class.java)
+-                            .setPrimaryClip(ClipData.newPlainText("Concat", details))
++                            .setPrimaryClip(ClipData.newPlainText("GreenWave", details))
+                         copied = true
+                     }) {
+                         Text(stringResource(if (copied) R.string.phoneSettings_copied else R.string.phoneSettings_copyDetails))
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
+index 10f93caa34b1544dc5b4736b3ca94e6e9ca0f3c6..30579c0f1d46a751887347f6bcebbacc8061ca09 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
+@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Shapes
+ import androidx.compose.material3.Typography
+-import androidx.compose.material3.darkColorScheme
++import androidx.compose.material3.lightColorScheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.text.TextStyle
+@@ -30,51 +30,52 @@ import app.concat.editor.api.ClipKind
+  * lime, for every primary action, the selection and the playhead.
+  */
+ 
+-/** Surfaces, text, accent and status: dark.slint's values. */
++/** Surfaces, text, accent and status: the Green Wave site's cream and
++ * green (greenwave-editor.vercel.app), so app and site read as one. */
+ object ConcatColors {
+-    val page = Color(0xFF0E0E10)
+-    val launchPanel = Color(0xFF161619)
+-    val launchRaised = Color(0xFF1E1E22)
+-    val launchField = Color(0xFF26262B)
+-    val fieldActive = Color(0xFF313138)
+-    val panel = Color(0xFF212123)
+-    val raised = Color(0xFF2B2B2E)
+-    val well = Color(0xFF19191B)
+-    val line = Color(0x1AFFFFFF)
+-    val lineStrong = Color(0x33FFFFFF)
+-
+-    val fg = Color(0xFFF5F5F7)
+-    val fgMuted = Color(0xFFA1A1A6)
+-    val fgDim = Color(0xFF6E6E73)
+-    val fgHot = Color(0xFFFFFFFF)
+-
+-    val accent = Color(0xFFCBF53F)
+-    val accentHover = Color(0xFFD9FF63)
+-    val accentSoft = Color(0x33CBF53F)
+-    /** Ink on the accent: text and icons on a lime button. */
+-    val onAccent = Color(0xFF15220A)
+-
+-    val green = Color(0xFF30D158)
+-    val warn = Color(0xFFFFB340)
+-    val danger = Color(0xFFFF453A)
+-    val meterLow = Color(0xFF34C759)
+-    val meterMid = Color(0xFFFFD60A)
+-    val meterHigh = Color(0xFFFF453A)
++    val page = Color(0xFFF5F1E6)
++    val launchPanel = Color(0xFFEFE9DA)
++    val launchRaised = Color(0xFFE9E1CD)
++    val launchField = Color(0xFFFBF8EF)
++    val fieldActive = Color(0xFFE2D9C0)
++    val panel = Color(0xFFEFE9DA)
++    val raised = Color(0xFFE9E1CD)
++    val well = Color(0xFFE7DFC9)
++    val line = Color(0xFFD8D0BC)
++    val lineStrong = Color(0xFFC3B898)
++
++    val fg = Color(0xFF1D231B)
++    val fgMuted = Color(0xFF77806C)
++    val fgDim = Color(0xFF9AA08D)
++    val fgHot = Color(0xFF000000)
++
++    val accent = Color(0xFF3C5636)
++    val accentHover = Color(0xFF4A6B42)
++    val accentSoft = Color(0x223C5636)
++    /** Ink on the accent: text and icons on a green button. */
++    val onAccent = Color(0xFFF7F3E6)
++
++    val green = Color(0xFF3E7C43)
++    val warn = Color(0xFFB07E10)
++    val danger = Color(0xFFC0392B)
++    val meterLow = Color(0xFF3E7C43)
++    val meterMid = Color(0xFFB07E10)
++    val meterHigh = Color(0xFFC0392B)
+ }
+ 
+ /** A clip kind's colour and the darker well its body sits in. */
+ data class KindColor(val color: Color, val well: Color)
+ 
+ object KindColors {
+-    val video = KindColor(Color(0xFF3373D1), Color(0xFF142238))
+-    val audio = KindColor(Color(0xFF34C46F), Color(0xFF12301C))
+-    val image = KindColor(Color(0xFF9F63D6), Color(0xFF2A1E34))
+-    val text = KindColor(Color(0xFFCF5A99), Color(0xFF321C29))
+-    val filter = KindColor(Color(0xFF6D63E8), Color(0xFF23204A))
+-    val effect = KindColor(Color(0xFFF2674F), Color(0xFF3D1913))
+-    val adjustment = KindColor(Color(0xFFD153E0), Color(0xFF36173B))
+-    val transition = KindColor(Color(0xFF8FC23A), Color(0xFF24300F))
+-    val shape = KindColor(Color(0xFFD4A24B), Color(0xFF3A2D14))
++    val video = KindColor(Color(0xFF2B5BA8), Color(0xFFDDE6F2))
++    val audio = KindColor(Color(0xFF2E7D46), Color(0xFFDCEBDD))
++    val image = KindColor(Color(0xFF7C46B0), Color(0xFFEAE2F2))
++    val text = KindColor(Color(0xFFA83E77), Color(0xFFF2E0E9))
++    val filter = KindColor(Color(0xFF5248C4), Color(0xFFE3E1F4))
++    val effect = KindColor(Color(0xFFC24E33), Color(0xFFF4E1DA))
++    val adjustment = KindColor(Color(0xFFA03AB0), Color(0xFFF0DFF2))
++    val transition = KindColor(Color(0xFF6E942B), Color(0xFFE7EDD4))
++    val shape = KindColor(Color(0xFF9C742A), Color(0xFFF0E7D2))
+ 
+     fun of(kind: ClipKind): KindColor = when (kind) {
+         ClipKind.Video -> video
+@@ -89,19 +90,25 @@ object KindColors {
+     }
+ }
+ 
+-/** The bundled UI face: Inter, as the desktop ships it. */
++/** Headings: the site's Bricolage Grotesque. */
++val GWDisplay = FontFamily(
++    Font(R.font.bricolage_bold, FontWeight.Bold),
++    Font(R.font.bricolage_extrabold, FontWeight.ExtraBold),
++)
++
++/** Everything else: the site's Instrument Sans. */
+ val Inter = FontFamily(
+-    Font(R.font.inter_regular, FontWeight.Normal),
+-    Font(R.font.inter_regular, FontWeight.Medium),
+-    Font(R.font.inter_semibold, FontWeight.SemiBold),
+-    Font(R.font.inter_bold, FontWeight.Bold),
++    Font(R.font.instrument_regular, FontWeight.Normal),
++    Font(R.font.instrument_medium, FontWeight.Medium),
++    Font(R.font.instrument_semibold, FontWeight.SemiBold),
++    Font(R.font.instrument_bold, FontWeight.Bold),
+ )
+ 
+ /** The type scale. Timecode uses tabular figures so it does not jitter. */
+ object ConcatType {
+-    val display = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 28.sp, letterSpacing = (-0.4).sp)
+-    val title = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+-    val heading = TextStyle(fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
++    val display = TextStyle(fontFamily = GWDisplay, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, letterSpacing = (-0.4).sp)
++    val title = TextStyle(fontFamily = GWDisplay, fontWeight = FontWeight.Bold, fontSize = 17.sp)
++    val heading = TextStyle(fontFamily = GWDisplay, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+     val body = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Normal, fontSize = 14.sp)
+     val label = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 12.sp)
+     val caption = TextStyle(fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 11.sp)
+@@ -187,7 +194,7 @@ private val shapes = Shapes(
+ @Composable
+ fun ConcatTheme(content: @Composable () -> Unit) {
+     MaterialTheme(
+-        colorScheme = darkColorScheme(
++        colorScheme = lightColorScheme(
+             primary = ConcatColors.accent,
+             onPrimary = ConcatColors.onAccent,
+             primaryContainer = ConcatColors.accentSoft,
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e162c6aa7ae0148f8572d358a488a238a490c571
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+@@ -0,0 +1,83 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++package app.concat.editor.ui.update
++
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import org.json.JSONObject
++import java.net.HttpURLConnection
++import java.net.URL
++
++/** Where the site says what the newest app is. */
++const val VERSION_URL = "https://greenwave-editor.vercel.app/version.json"
++
++/** A newer app the site offers. */
++data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
++
++private fun currentVersionCode(context: Context): Long {
++    val info = context.packageManager.getPackageInfo(context.packageName, 0)
++    return if (android.os.Build.VERSION.SDK_INT >= 28) {
++        info.longVersionCode
++    } else {
++        @Suppress("DEPRECATION")
++        info.versionCode.toLong()
++    }
++}
++
++/**
++ * Asks the site for the newest version: the newer build's info, or null
++ * when this app is current. Every failure is silent - offline, a slow
++ * network or a broken reply must never keep the app from opening.
++ */
++fun fetchUpdate(context: Context): UpdateInfo? = runCatching {
++    val connection = URL(VERSION_URL).openConnection() as HttpURLConnection
++    connection.connectTimeout = 8_000
++    connection.readTimeout = 8_000
++    connection.useCaches = false
++    val body = connection.inputStream.bufferedReader().use { it.readText() }
++    connection.disconnect()
++    val json = JSONObject(body)
++    val code = json.getLong("versionCode")
++    if (code > currentVersionCode(context)) {
++        UpdateInfo(code, json.getString("url"), json.optString("notes"))
++    } else {
++        null
++    }
++}.getOrNull()
++
++/** The "update kar lo" sheet over the home screen when [info] is set. */
++@Composable
++fun UpdateDialog(info: UpdateInfo?, onLater: () -> Unit) {
++    if (info == null) return
++    val context = LocalContext.current
++    AlertDialog(
++        onDismissRequest = onLater,
++        title = { Text("Naya update aa gaya hai") },
++        text = {
++            Text(
++                info.notes.ifBlank {
++                    "Naye version me fixes aur naye features hain. Update kar lo."
++                },
++            )
++        },
++        confirmButton = {
++            TextButton(
++                onClick = {
++                    // The site hands the new APK to the browser, which
++                    // downloads it; Android's installer takes it from there.
++                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
++                },
++            ) { Text("Update") }
++        },
++        dismissButton = {
++            TextButton(onClick = onLater) { Text("Baad mein") }
++        },
++    )
++}
 diff --git a/android-native/app/src/main/res/font/LICENSE-BricolageGrotesque.txt b/android-native/app/src/main/res/font/LICENSE-BricolageGrotesque.txt
 new file mode 100644
 index 0000000000000000000000000000000000000000..8fd50bf2cc91cff816030bdb6112677a3475a233
@@ -4061,6 +4821,1504 @@ uD2h9E>uTHJy9M-j>T%vg8wS#X@Go0nbu)>qhW~UpO(l^OZJ=RLmi<5dXpvF?
 literal 0
 HcmV?d00001
 
+diff --git a/android-native/app/src/main/res/mipmap-hdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-hdpi/ic_launcher.png
+index 0cc33552427f21abb5881a3304cfa8a024df7ff3..2d5122bea6b172e5028423d0b9a74eeb2c946735 100644
+GIT binary patch
+literal 2172
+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
+
+delta 2195
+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
+Vyo^3(;S2x(002ovPDHLkV1iWxCNKa1
+
+diff --git a/android-native/app/src/main/res/mipmap-mdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-mdpi/ic_launcher.png
+index 497b40ae0037481e1f129c64d64b1c96342798a4..0294de80e2d031d0a3a18340f3b074f432ff4b1c 100644
+GIT binary patch
+delta 1314
+zcmV+-1>O3?3bYE4BYy<@Nkl<Zc%1E*Ylu}<6o9|I&+|TK9LGmZCW=WpMrmPalt`II
+z(L=KWiO3@90TCf(AygDaLMCL<j|lq_1VtDUiW!-fj|wsKG3tz_ji%!~?%X?f?!D*i
+zz58*TsYu5eXXGN>@9*ZEy}!NIS!*59l{s#>gpuVwz+kBelz*FwK)I<1l$(k`xv2=0
+zn~FfWx#R`xi}`Y63<d)R5Fii;A%=91iz1-42EcI~9LokF07Ix0K^UO5MhZD3GD9k$
+zwMI%wGLgg>!>QI5TH0C&!T`&%si_*q$eIzji5SK1Jf$$el7q|QArnwak%%WK1tm6a
+z{hoDOHn6vGKYy8QCje4PJlA8)=sIRiyOq0U&Y`Ae1i5SmIS2_c6u*>8D^kfScJ2R-
+z6|3K8cf;=(AnwNyLXhvy1K_$IMr*o@1%{=od3NDq9+-1q@A`!>=m==7NhPcJdgEH&
+z`FI6|Vu4g5g_M%ct}LG8GJD2t%)03o>PB6T=eQ`XXn#1;$WJ@BQY;mjcgMY$GvCcX
+z8B_$6R-{r@e7Wu`-u!4eF+YZ5+Zbc$%w?Hz{WP9@a1qx|tVc>g7%Gg3wsSlWjA4Ic
+z10!o{iTiQ18Mwp+3xp~povvoX=5JZL;#K0lj}Q_BWOAJ>xZ{3aeBya*&nGMtqRJ#d
+z3W*ewKz{|4f)c*x5vqU0deBB=NekeAYyakgQYcg*>0}i<_w3~L58uXfU4)2gd?we)
+z!*l2J($h;R<#X&gxQinv|KRxPW=df|(oaw~qK<K+$1!%)*yuU*e{Nq2Ny1N%&1Vq^
+zY|D=N$ype11i~;Rol4Vm>@d%~@dE9cc09*J$babYGjF_^_m-{XX!9Y~Ze2^$@g@Ql
+z^geHl!5D+*dQ7}xB2%xL!uZR^lZqvg(!yXU1toSh?jm2zGoyY+pAk5(K+lH87=#og
+zQ`H=3+|QEbFLR>hBr!h*28uzE+Untaw)_(snj2WXesz>0u8$NF$9Ax-DBuQz)|z5a
+z1b?6=Rm1SA;l#Z-0EhoNOm(7~$M0N(@A)XL5S+c~^(kO5#Jm{NvOoyJQi=6HZe-=B
+zACSpri1|MH%(ze}6j-(FUF?{}n$2sNJbp5@=~|4@oM=12!9NetmTkk57Orz9<<1-`
+zR3S<$LKV_g=wix*DLgj!Q5@SP2!lR5c7LA&QcCtUHPG7LN=G)s#%-I}vHMqi*Tu2j
+z-p#XJIbK=3g!yysVaJ}IsUKHQI#CssMiE7^BiF&cqx;ylcRR;U9Yq@xjT2IUi7Hw$
+zmSp;*>CC?2c7zawDm?GFaZZ7rJl*um7G7KR7R@J*lS-sWCsSaegLfATBw}%%dw=99
+z7R;STt}92(ixGqYp$Z`yfk1$5*?5jep;+KR^8p%;HgKw=g+i$t-;HtQ$T3WvIF-8L
+zb##}yqm=E(tkic38ABqT;AHD5KL6$mzT5r-9i1H*1BrNosgtf_;oT2$&4jDT<+4aA
+z&$+R|V6=%w3difc;UElfYzN172!FzWQdmNY{*M;t{fM>JxUP%q`n0v5=5%{2N^5GW
+zhB2ykBuXjrg?w+#?hidBvuC{SEfQkj<95Hws4)g@bZ;dQf@m}jg5Ks-F8bBTgb-N5
+zLMeq(swb@nHAM~;1M0**;T_t4s=-nID;y*hfpSw3C^r>>a#Il~Hx+?$QyUQ|H<!G?
+Y->QL9%8$K-g#Z8m07*qoM6N<$f?^7IR{#J2
+
+delta 1329
+zcmV-11<v}k3d0JJBYyw}VoOIv0RI600RN!9r;`8x1o%lrK~!jg)tXyu6jd0<f8Uv%
+z-EF&FZbcSaL<qsEqy?{`JdpSx%0-P*-wfUoAR+OA7vtrTC*zYE3sIvFCPqw5BuLOG
+znh22wP2?g<2w*6SQlTx|((Uffd_J6ATA)?BdtlptGMSmPvwz?B{m*wf=gb`8I;g}p
+z1ZzT(cAyQI4b)!$+%3UnAdRp;RNWDDc)LJ!<O4GDCb~&mRD<_H9=N4u-Y~RNLhq&A
+zb~#*XxkA9(RCvs&d<G<{V%v=)qlE2+4u2063D}+w_c8H}FCinCwp@oCF`%LvY-92m
+z4^XcJAApL)Hh&b>h9X~9+oEz1imovs@=Uc2DHlei-5@NhwjmXu&0y>N<b*KC;Bb&?
+zNC*uH!5CYeYodZzyiV2#O;hE+{yu&vb;hN<<qP4vEy9QE!85{OP6<Ng_0__`*MujR
+zy3}S7aVad5h1w`QwNz+M!I3m9Xb@VPARj<~&ZRaBr+);#KMvg)Xq*c7%z@^VU<4u_
+z^!35cUtMama7rKym3(01+z1%YwhIs_^jvnS&7$laC?)Dh_@0o6fe0wW2SCiTo&i{~
+zNO-GVSln27QkPAjE_!`iK2T2nW8=LfSb!jebRV3#sN6eG*#4~W+;V%a6cu=2^!ArO
+zRXR`Eo`3hmdgJs3c>W{ni&z9^B_STM312D7&Vl~y=<R2FmEA{RN{tZnK^6A?t{gjO
+z38Z`AXc}6YVCya&UC204Hh~}<UHOu^!rE5h_8Bl#0N=ps7U6sbwtl6AKq3yg0CxOb
+zMFL}C^TV*D3H%7u`Zk1;aai9b?ES-r%^fq~LVv#-eNG89P8IH-CqyH*Y?i7Kz^r<B
+zbDeOm4<ZK6_PWvOlt4=pBx1w&I^ygZSlkHBDO;6(`LpuyftwIQV?rPz;CqlOz$cw<
+z#5$eK9qNLCoDH38Ay_Y{!kHfEJT(D5aJE-D*DEZXX$>x!DA<a0vfIv!T$IleoQKef
+zZhz&$`9eH0Ouz{A4Z;f_E2$)W{o4d4aONUp^HAeo{SGagheKV;A;<ch6A*!+JQTv=
+zwo&GN&fqkO0q&dyp~7I1#9(m|Go=RB-RGW(Qv&sIp`}Uij18F}v{fkxp*{|;JSt32
+zxFz9~z?Mf~-VB?(g}{bR5W=Ob9eo$x27hm?a;ecVft7a)by1tZq1wYU@Yf~#d&Gms
+zTPLsw5^<ZvrRhW_Yu5yQgGFTm$r_g$9TVv4v8yr9SYyM|gsxalwV2#4Q8s~8a`>fH
+z3Ev)5`m@$(BewSu8~-Af+`bd;1~I5$9N4lF28Q6^X`z1z8WPYv8?ptPxSp{dFn>Ta
+zVtfC>0KEFeunc2_aEyh~O($?yN_c3#jqhw8rq$ZlCfymkXz`2{ZVc4LEP;#tR}XOF
+zfJE5@*1R3EVv(?Pt}UBC9Jg!TotuSewbm1<B>a5|PIcSs>2>f#E4;JU${1@|Iv$9>
+zF>o7{MJ$*pESU=@&f7VV@7a9GJAYOu{>ET{>U~D748ni`($%)3Y$$1iu)o@Nlnv!a
+z6RPg0wjJdnL_Zf$@izwhKql9>GSLJ1_q=5WL?!e#0GVprG!A6McrSve0myBa!%EoB
+z<RFnz4WG`vD@S3(T&U3D?-5KJq6eyH+y6m-63;9vZ1cY<wTv=3SMfFlt166M*>2NF
+nHMiR+U01f-Z1Z+syWQqr$GfVmC(*La00000NkvXXu0mjfy!m{k
+
+diff --git a/android-native/app/src/main/res/mipmap-xhdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-xhdpi/ic_launcher.png
+index e14e6a0780a6d83886fcf91c685cbbc5a533244b..23ca2323091d1965326204a9f9db34a527613eec 100644
+GIT binary patch
+literal 2986
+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
+IrQsO;KXrJ#2LJ#7
+
+delta 3083
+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
+ZA9rQ<m+k^HI{*Lx07*qoL<FuvV1hAi<gEYz
+
+diff --git a/android-native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+index bda3ba1a3307aeb5980dbd69e028d204a0a6a8be..3052cae913ad087d933c8e58fc1768f3c7a2b257 100644
+GIT binary patch
+literal 4563
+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
+
+literal 4984
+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
+Crk6kf
+
+diff --git a/android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+index f2c30d4295e728ef82b967bbdea1f949f343e7a6..c317fd61945cdb106b50ff0f24854a5960c3812e 100644
+GIT binary patch
+literal 3205
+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
+W9^SDyJ9zwF0N0Hzjq0zsC;S)4PtpPa
+
+literal 6978
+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
+In$Ge62TnR$B>(^b
+
+diff --git a/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt b/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
+index eeb98f4bbb2697d2de50a88670b8a8a32dd083f4..3c41cb75f72db01689a52d12fab220de1f6524b0 100644
+--- a/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
++++ b/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
+@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
+ import kotlinx.coroutines.flow.SharedFlow
+ import uniffi.concat_mobile.ApiEvents
+ import uniffi.concat_mobile.EditorApi
++import uniffi.concat_mobile.FullyAi
++import uniffi.concat_mobile.FullyAiLog
+ import uniffi.concat_mobile.KeepAwake
+ import uniffi.concat_mobile.Preview
+ import uniffi.concat_mobile.setKeepAwake
+@@ -37,6 +39,8 @@ class NativeEngineBridge(context: Context) : EngineBridge {
+     /** Held for the process: the phone's text-to-speech stays bound while it lives. */
+     private val phoneVoice: AndroidPhoneVoice
+ 
++    private val home = File(context.filesDir, "app.concat.editor").apply { mkdirs() }
++
+     init {
+         // Loads the library, and hands it the JavaVM and Context first.
+         ConcatNative.init(context.applicationContext, context.filesDir.absolutePath)
+@@ -44,7 +48,6 @@ class NativeEngineBridge(context: Context) : EngineBridge {
+         // Slint app used (its XDG bases were the files folder, under the
+         // host's identifier), so an update over it keeps every project in
+         // recents, the downloaded models and the settings.
+-        val home = File(context.filesDir, "app.concat.editor").apply { mkdirs() }
+         api = EditorApi(
+             home.absolutePath,
+             home.absolutePath,
+@@ -67,6 +70,31 @@ class NativeEngineBridge(context: Context) : EngineBridge {
+ 
+     override fun call(request: String): String = api.call(request)
+ 
++    override fun fullyAi(): FullyAiBridge {
++        val runner = FullyAi(home.absolutePath, home.absolutePath)
++        return object : FullyAiBridge {
++            override fun run(
++                prompt: String,
++                clipsJson: String,
++                exportTo: String,
++                apiKey: String,
++                model: String,
++                log: (String) -> Unit,
++            ): String = runner.run(
++                prompt,
++                clipsJson,
++                exportTo,
++                apiKey,
++                model,
++                object : FullyAiLog {
++                    override fun event(json: String) {
++                        log(json)
++                    }
++                },
++            )
++        }
++    }
++
+     override fun preview(projectPath: String): PreviewBridge = NativePreview(api.preview(projectPath))
+ }
+ 
+diff --git a/assets/icons/concat.ico b/assets/icons/concat.ico
+index da4a94b8384c9f3d186a8b2022316ba1733efa7e..0faa858ff332f1f5f7e88d21d1ddc6bcbd6f44d8 100644
+GIT binary patch
+literal 17513
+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
+
+literal 17194
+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
+
+diff --git a/assets/windows/concat.iss b/assets/windows/concat.iss
+index 5457a3dbf807b27b8e06d72b8a5bf959b16c80f8..b2c6bd1a31c28e2873411b5f627fe1a4b6b3ca22 100644
+--- a/assets/windows/concat.iss
++++ b/assets/windows/concat.iss
+@@ -32,23 +32,23 @@
+ [Setup]
+ ; One id for the life of the product, so an install over an older one is
+ ; an upgrade and not a second copy.
+-AppId={{7B1E5C3A-3B9E-4F0B-9C6D-2F1D0C0A0C47}
+-AppName=Concat
++AppId={{003B72F4-B312-5568-BED7-A355EF6138A9}
++AppName=GreenWave Editor
+ AppVersion={#Version}
+-AppVerName=Concat {#Version}
+-AppPublisher=Concat contributors
+-AppPublisherURL=https://github.com/jub0t/Concat
+-AppSupportURL=https://github.com/jub0t/Concat/issues
+-AppUpdatesURL=https://github.com/jub0t/Concat/releases
+-DefaultDirName={autopf}\Concat
+-DefaultGroupName=Concat
++AppVerName=GreenWave Editor {#Version}
++AppPublisher=Green Wave Studio
++AppPublisherURL=https://greenwave-editor.vercel.app
++AppSupportURL=https://github.com/theabuzar1/greenwave-editor/issues
++AppUpdatesURL=https://github.com/theabuzar1/greenwave-editor/releases
++DefaultDirName={autopf}\GreenWave Editor
++DefaultGroupName=GreenWave Editor
+ DisableProgramGroupPage=yes
+ LicenseFile=..\..\LICENSE
+ OutputDir={#Out}
+-OutputBaseFilename=Concat-{#Version}-windows-{#Suffix}-setup
++OutputBaseFilename=GreenWave-Editor-{#Version}-windows-{#Suffix}-setup
+ SetupIconFile=..\icons\concat.ico
+ UninstallDisplayIcon={app}\concat.ico
+-UninstallDisplayName=Concat
++UninstallDisplayName=GreenWave Editor
+ Compression=lzma2/max
+ SolidCompression=yes
+ WizardStyle=modern
+@@ -109,18 +109,18 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs crea
+ Source: "..\icons\concat.ico"; DestDir: "{app}"; Flags: ignoreversion
+ 
+ [Icons]
+-Name: "{autoprograms}\Concat"; Filename: "{app}\concat.exe"; IconFilename: "{app}\concat.ico"
++Name: "{autoprograms}\GreenWave Editor"; Filename: "{app}\concat.exe"; IconFilename: "{app}\concat.ico"
+ ; The way in when a graphics driver draws the window as coloured squares:
+ ; it turns off Settings > General > Draw on the GPU, which that window hides.
+-Name: "{autoprograms}\Concat (safe graphics)"; Filename: "{app}\concat.exe"; Parameters: "--software"; IconFilename: "{app}\concat.ico"
+-Name: "{autodesktop}\Concat"; Filename: "{app}\concat.exe"; IconFilename: "{app}\concat.ico"; Tasks: desktopicon
++Name: "{autoprograms}\GreenWave Editor (safe graphics)"; Filename: "{app}\concat.exe"; Parameters: "--software"; IconFilename: "{app}\concat.ico"
++Name: "{autodesktop}\GreenWave Editor"; Filename: "{app}\concat.exe"; IconFilename: "{app}\concat.ico"; Tasks: desktopicon
+ 
+ [Run]
+-Filename: "{app}\concat.exe"; Description: "{cm:LaunchProgram,Concat}"; Flags: nowait postinstall skipifsilent
++Filename: "{app}\concat.exe"; Description: "{cm:LaunchProgram,GreenWave Editor}"; Flags: nowait postinstall skipifsilent
+ 
+ [CustomMessages]
+ ; In English for every language: the vendored translations stay verbatim.
+-RemoveLocalData=Remove Concat's downloaded models, caches and logs as well?%n%n%1%n%nYour settings are kept.
++RemoveLocalData=Remove GreenWave Editor's downloaded models, caches and logs as well?%n%n%1%n%nYour settings are kept.
+ RemoveLocalDataFailed=Could not remove all of Concat's local data:%n%n%1%n%nSome files may be in use. You can delete this folder manually.
+ 
+ [Code]
+diff --git a/assets/windows/concat.wxs b/assets/windows/concat.wxs
+index 302b2152aea3e181d2c67fc99cbf26d9e63f3f28..b40b44e2878e399f91223adb20984aab922c4fb5 100644
+--- a/assets/windows/concat.wxs
++++ b/assets/windows/concat.wxs
+@@ -18,27 +18,27 @@
+ <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+   <!-- One upgrade code for the life of the product, so a newer .msi
+        replaces an older one rather than sitting beside it. -->
+-  <Package Name="Concat"
+-           Manufacturer="Concat contributors"
++  <Package Name="GreenWave Editor"
++           Manufacturer="Green Wave Studio"
+            Version="$(var.Version)"
+-           UpgradeCode="6C4D5D8E-9B2A-4F3B-8E1C-5A7D2B9F0C11"
++           UpgradeCode="CB987FBF-1A2F-5EFC-B931-4A01A64C64F7"
+            Scope="perMachine"
+            Language="1033">
+-    <MajorUpgrade DowngradeErrorMessage="A newer version of Concat is already installed." />
++    <MajorUpgrade DowngradeErrorMessage="A newer version of GreenWave Editor is already installed." />
+     <MediaTemplate EmbedCab="yes" />
+ 
+     <Icon Id="concat.ico" SourceFile="$(var.Root)\assets\icons\concat.ico" />
+     <Property Id="ARPPRODUCTICON" Value="concat.ico" />
+-    <Property Id="ARPURLINFOABOUT" Value="https://github.com/jub0t/Concat" />
++    <Property Id="ARPURLINFOABOUT" Value="https://github.com/theabuzar1/greenwave-editor" />
+ 
+     <StandardDirectory Id="ProgramFiles64Folder">
+-      <Directory Id="INSTALLFOLDER" Name="Concat" />
++      <Directory Id="INSTALLFOLDER" Name="GreenWave Editor" />
+     </StandardDirectory>
+     <StandardDirectory Id="ProgramMenuFolder">
+-      <Directory Id="ShortcutFolder" Name="Concat" />
++      <Directory Id="ShortcutFolder" Name="GreenWave Editor" />
+     </StandardDirectory>
+ 
+-    <Feature Id="Main" Title="Concat" Level="1">
++    <Feature Id="Main" Title="GreenWave Editor" Level="1">
+       <ComponentGroupRef Id="Program" />
+       <ComponentRef Id="StartMenu" />
+     </Feature>
+@@ -50,7 +50,7 @@
+ 
+     <Component Id="StartMenu" Directory="ShortcutFolder" Guid="2F0B7C51-6E4D-4A1B-9C3E-8D5F1A2B3C44">
+       <Shortcut Id="StartMenuShortcut"
+-                Name="Concat"
++                Name="GreenWave Editor"
+                 Description="Video editor"
+                 Target="[INSTALLFOLDER]concat.exe"
+                 WorkingDirectory="INSTALLFOLDER"
+@@ -59,8 +59,8 @@
+            squares: it turns off Settings > General > Draw on the GPU,
+            which that window hides. -->
+       <Shortcut Id="SafeGraphicsShortcut"
+-                Name="Concat (safe graphics)"
+-                Description="Concat, drawn in software"
++                Name="GreenWave Editor (safe graphics)"
++                Description="GreenWave Editor, drawn in software"
+                 Target="[INSTALLFOLDER]concat.exe"
+                 Arguments="--software"
+                 WorkingDirectory="INSTALLFOLDER"
+diff --git a/scripts/ci/smoke-android.sh b/scripts/ci/smoke-android.sh
+index f030c4d35e928e1b5a2e619444db7162f6315962..4366618ddaf5783be035ea7330cd253a960d4b4b 100755
+--- a/scripts/ci/smoke-android.sh
++++ b/scripts/ci/smoke-android.sh
+@@ -67,7 +67,7 @@ out=smoke-android
+ wait_secs=45
+ ready=""
+ install=1
+-package=app.concat.editor
++package=in.greenwavestudio.editor
+ export_clip=""
+ wait_given=""
+ 
 diff --git a/src/Cargo.lock b/src/Cargo.lock
 index ea411b1aad753bc292b32573e1a42ca14940535b..65b50aedb6d8c4f3d1221922fa0328c52f1db31c 100644
 --- a/src/Cargo.lock
@@ -4314,3 +6572,1387 @@ index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..d7ffe2f7feb454024577a04e94528c4c
  concat-server = { path = "crates/concat-server" }
  concat-mcp = { path = "crates/concat-mcp" }
  concat-speech = { path = "crates/concat-speech" }
+diff --git a/src/crates/concat-agent/Cargo.toml b/src/crates/concat-agent/Cargo.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..16833123fa3fc05935cf92dad012f68627dcadc9
+--- /dev/null
++++ b/src/crates/concat-agent/Cargo.toml
+@@ -0,0 +1,15 @@
++[package]
++name = "concat-agent"
++description = "GreenWave's Fully AI editing: a prompt in, a finished edit out, driven through the Concat API."
++version.workspace = true
++edition.workspace = true
++license.workspace = true
++
++[dependencies]
++concat-api.workspace = true
++serde = { version = "1", features = ["derive"] }
++serde_json.workspace = true
++thiserror.workspace = true
++# The HTTP the Gemini client speaks; already in the tree for concat-host's
++# downloads, so it is built once.
++ureq = { version = "2", features = ["socks-proxy", "json"] }
+diff --git a/src/crates/concat-agent/src/actions.rs b/src/crates/concat-agent/src/actions.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..25f57beeef512a3c92cda61fb949211fd09f80d2
+--- /dev/null
++++ b/src/crates/concat-agent/src/actions.rs
+@@ -0,0 +1,197 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! The actions the model may take, and how each becomes Concat API
++//! requests. The model answers every turn with one JSON object:
++//!
++//! ```json
++//! { "say": "a line for the progress log",
++//!   "do": [ {"action": "use_template", ...}, ... ],
++//!   "finish": null }
++//! ```
++//!
++//! or, when the video is exported:
++//!
++//! ```json
++//! { "say": "Done!", "do": [], "finish": {"export": "path/to.mp4"} }
++//! ```
++//!
++//! Keeping the model at this distance - names and a few fields, never
++//! raw API JSON - is what makes a free-tier model reliable: each action
++//! is checked and expanded into exact API requests by code that cannot
++//! hallucinate. Two actions are procedures, not requests, and live in
++//! `run`: captions (transcribe, wait for the hearing, place) and music
++//! (find the sound, import it, lay it on a free lane).
++
++use serde::{Deserialize, Serialize};
++use serde_json::{Value, json};
++
++/// One action the model asked for.
++#[derive(Clone, Debug, Serialize, Deserialize)]
++#[serde(tag = "action", rename_all = "snake_case")]
++pub enum Action {
++    /// Lists the shipped templates (names, frames, what each is for).
++    ListTemplates,
++    /// Makes the project from one template, filling every slot in order
++    /// with the user's clips.
++    UseTemplate {
++        /// The template's id, as list_templates names it.
++        template: String,
++        /// The project's name (short; it becomes the folder).
++        name: String,
++        /// The user's clips, in the order the slots take them.
++        clips: Vec<String>,
++    },
++    /// Transcribes one clip's speech and places captions on it. A
++    /// procedure: hear (a job), wait for what was heard, place it.
++    AddCaptions {
++        /// The clip's id on the timeline.
++        clip_id: String,
++        /// The caption style id; "concat.classic" when unsure.
++        #[serde(default)]
++        style: Option<String>,
++        /// Spoken language code when known ("hi", "en").
++        #[serde(default)]
++        language: Option<String>,
++    },
++    /// Puts a sound on a free lane from the start: a library name the
++    /// brief listed, or a file path. A procedure in `run`.
++    AddMusic {
++        /// The sound's name in the library, or a file path.
++        sound: String,
++    },
++    /// Applies one raw edit command, for everything the named actions do
++    /// not cover (a title, a trim, an effect). The command is the Concat
++    /// API's own `edit.apply` JSON.
++    Edit {
++        /// The `edit.apply` command value.
++        command: Value,
++    },
++    /// Imports one more file into the open project's bin.
++    Import {
++        /// The file's path.
++        file: String,
++    },
++    /// The project's full current state (media ids, lanes, clips).
++    State,
++    /// Looks at a moment of the edit: the composited frame comes back to
++    /// the model as an image it can check.
++    Look {
++        /// Seconds into the timeline.
++        at: f64,
++    },
++    /// Starts the export to the brief's file.
++    Export,
++}
++
++/// The model's whole turn.
++#[derive(Clone, Debug, Serialize, Deserialize)]
++pub struct Turn {
++    /// A line for the progress log, in the user's language.
++    #[serde(default)]
++    pub say: String,
++    /// The actions to run now, in order.
++    #[serde(default, rename = "do")]
++    pub actions: Vec<Action>,
++    /// Set when the export is done: the video's path.
++    #[serde(default)]
++    pub finish: Option<Finish>,
++}
++
++/// The end of a run.
++#[derive(Clone, Debug, Serialize, Deserialize)]
++pub struct Finish {
++    /// The exported video's path.
++    #[serde(default)]
++    pub export: String,
++    /// Set instead of `export` when the ask is one an editor cannot do
++    /// (a logo, an animation, footage it does not have): the run ends
++    /// here with the model's own plain-words reason for the user.
++    #[serde(default)]
++    pub give_up: Option<String>,
++}
++
++/// What expansion needs to know: where things are.
++pub struct Context {
++    /// The open project's folder.
++    pub project: String,
++    /// Where new projects are made.
++    pub location: String,
++    /// Where the shipped templates were installed.
++    pub templates_dir: String,
++    /// Where library sounds live, when there is a library.
++    pub music_dir: Option<String>,
++    /// The export's destination.
++    pub export_to: String,
++}
++
++/// A line describing an action, for the progress log.
++pub fn label(action: &Action) -> String {
++    match action {
++        Action::ListTemplates => "Choosing a design...".to_string(),
++        Action::UseTemplate { name, .. } => format!("Building the edit ({name})..."),
++        Action::AddCaptions { .. } => "Hearing the speech, writing captions...".to_string(),
++        Action::AddMusic { .. } => "Laying the music...".to_string(),
++        Action::Edit { .. } => "Editing...".to_string(),
++        Action::Import { file } => format!("Importing {file}..."),
++        Action::State => "Reading the edit's state...".to_string(),
++        Action::Look { at } => format!("Checking the frame at {at:.0}s..."),
++        Action::Export => "Exporting the video...".to_string(),
++    }
++}
++
++/// Expands one single-request action into its Concat API request. The
++/// procedures ([`Action::AddCaptions`], [`Action::AddMusic`]) are not
++/// here; `run` carries them out step by step.
++pub fn request(action: &Action, ctx: &Context) -> Option<Value> {
++    match action {
++        Action::ListTemplates => Some(json!({"method": "template.list"})),
++        // Our templates name their placeholder media "slot1", "slot2",
++        // ... in the order the slots take clips, so the fills are
++        // decided here and never by the model.
++        Action::UseTemplate {
++            template,
++            name,
++            clips,
++        } => {
++            let fills: Vec<Value> = clips
++                .iter()
++                .enumerate()
++                .map(|(i, file)| json!({"mediaId": format!("slot{}", i + 1), "file": file}))
++                .collect();
++            Some(json!({
++                "method": "template.instantiate",
++                "template": format!("{}/{}", ctx.templates_dir, template),
++                "location": ctx.location,
++                "name": name,
++                "fills": fills,
++            }))
++        }
++        Action::Edit { command } => Some(json!({
++            "method": "edit.apply",
++            "path": ctx.project,
++            "command": command,
++        })),
++        Action::Import { file } => Some(json!({
++            "method": "media.import",
++            "path": ctx.project,
++            "file": file,
++        })),
++        Action::State => Some(json!({
++            "method": "project.get",
++            "path": ctx.project,
++        })),
++        Action::Look { at } => Some(json!({
++            "method": "preview.frame",
++            "path": ctx.project,
++            "time": at,
++            "width": 640,
++        })),
++        Action::Export => Some(json!({
++            "method": "export.run",
++            "path": ctx.project,
++            "output": ctx.export_to,
++        })),
++        Action::AddCaptions { .. } | Action::AddMusic { .. } => None,
++    }
++}
+diff --git a/src/crates/concat-agent/src/gemini.rs b/src/crates/concat-agent/src/gemini.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c655817cb4be7e08e544fe065e72afcb0837f53
+--- /dev/null
++++ b/src/crates/concat-agent/src/gemini.rs
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! The Gemini Developer API client: one `generateContent` call, with the
++//! user's own key. The free-tier models need nothing but the key; the
++//! request is text plus, when the agent looks at its work, small frame
++//! images. Video files are never sent.
++//!
++//! The key travels in the `x-goog-api-key` header, never in the URL, so
++//! no error, log line or screenshot can carry it. Errors are scrubbed
++//! before they leave here: what the UI shows never contains a URL, a key,
++//! or a status line.
++
++use serde_json::{Value, json};
++
++use crate::AgentError;
++
++/// The free-tier models a run tries, in order, after the user's own
++/// choice: on a missing model, a busy one or a network stall the next
++/// one is asked. The ids are the live ones from the Gemini API's model
++/// docs (ai.google.dev/gemini-api/docs/models), checked 2026-12-04.
++pub const DEFAULT_MODELS: [&str; 3] = [
++    "gemini-3.5-flash",
++    "gemini-3.1-flash-lite",
++    "gemini-3-flash-preview",
++];
++
++/// One turn of the conversation, ours or the model's.
++#[derive(Clone, Debug)]
++pub struct Turn {
++    /// "user" for what the agent tells the model, "model" for its reply.
++    pub role: String,
++    /// Text parts and, for "user" turns, images the model should see.
++    pub parts: Vec<Part>,
++}
++
++/// One part of a turn.
++#[derive(Clone, Debug)]
++pub enum Part {
++    /// Words.
++    Text(String),
++    /// A PNG or JPEG frame, base64 by the time it is sent.
++    Image { mime: String, bytes: Vec<u8> },
++}
++
++/// The reply: the model's text (its plan or its next action batch).
++pub struct Reply {
++    /// The whole text of the first candidate.
++    pub text: String,
++}
++
++/// A client for one key, trying its models in order.
++pub struct Gemini {
++    key: String,
++    /// The user's model first, then the defaults it is not already.
++    models: Vec<String>,
++    agent: ureq::Agent,
++}
++
++impl Gemini {
++    /// A client for the free-tier `model` with the user's own AI Studio
++    /// key. `model` is tried first; [`DEFAULT_MODELS`] follow.
++    pub fn new(key: &str, model: &str) -> Gemini {
++        let mut models = vec![model.trim().to_string()];
++        for fallback in DEFAULT_MODELS {
++            if !models.iter().any(|m| m == fallback) {
++                models.push(fallback.to_string());
++            }
++        }
++        models.retain(|m| !m.is_empty());
++        Gemini {
++            key: key.to_string(),
++            models,
++            agent: ureq::AgentBuilder::new()
++                // Free-tier models think for minutes on a big edit; the
++                // phone's network adds its own. Five minutes overall.
++                .timeout(std::time::Duration::from_secs(300))
++                .build(),
++        }
++    }
++
++    /// Asks the model, given the system instruction and the conversation
++    /// so far. The system prompt is [`crate::prompt::SYSTEM`]. Each
++    /// candidate model is tried in turn; the first answer wins.
++    pub fn ask(&self, system: &str, turns: &[Turn]) -> Result<Reply, AgentError> {
++        let contents: Vec<Value> = turns
++            .iter()
++            .map(|t| {
++                let parts: Vec<Value> = t
++                    .parts
++                    .iter()
++                    .map(|p| match p {
++                        Part::Text(s) => json!({"text": s}),
++                        Part::Image { mime, bytes } => json!({
++                            "inlineData": {
++                                "mimeType": mime,
++                                "data": base64_encode(bytes),
++                            }
++                        }),
++                    })
++                    .collect();
++                json!({"role": t.role, "parts": parts})
++            })
++            .collect();
++        let body = json!({
++            "systemInstruction": {"parts": [{"text": system}]},
++            "contents": contents,
++            "generationConfig": {
++                "temperature": 0.2,
++                "responseMimeType": "application/json",
++            },
++        });
++
++        let mut refusals: Vec<String> = Vec::new();
++        for model in &self.models {
++            let url = format!(
++                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
++            );
++            match self
++                .agent
++                .post(&url)
++                .set("x-goog-api-key", &self.key)
++                .send_json(body.clone())
++            {
++                Ok(reply) => {
++                    let body: Value = reply
++                        .into_json()
++                        .map_err(|e| AgentError::Model(format!("the reply did not read: {e}")))?;
++                    let text = body
++                        .pointer("/candidates/0/content/parts/0/text")
++                        .and_then(Value::as_str)
++                        .ok_or_else(|| {
++                            AgentError::Model("the model replied with no text".into())
++                        })?;
++                    return Ok(Reply {
++                        text: text.to_string(),
++                    });
++                }
++                // The key or the request itself is wrong: another model
++                // answers the same way, so stop here.
++                Err(ureq::Error::Status(code, _)) if code == 400 || code == 401 || code == 403 => {
++                    return Err(AgentError::Model(
++                        "API key maani nahi gayi. Google AI Studio (aistudio.google.com) se nayi free key banake daal dein."
++                            .into(),
++                    ));
++                }
++                // A missing model, a full free-tier quota, or the network:
++                // the next model may still answer.
++                Err(error) => refusals.push(format!("{model}: {}", describe(&error))),
++            }
++        }
++        Err(AgentError::Model(format!(
++            "AI se baat nahi ho payi - internet slow hai ya aaj ki free limit khatam. Thodi der baad phir try karein. ({})",
++            refusals.join("; ")
++        )))
++    }
++}
++
++/// ureq's error in one short clause. The key and the URL never appear:
++/// ureq's own messages carry the request's URL, so they are not quoted.
++fn describe(e: &ureq::Error) -> String {
++    match e {
++        ureq::Error::Status(404, _) => "model nahi mila (404)".into(),
++        ureq::Error::Status(429, _) => "free tier ki limit abhi full (429)".into(),
++        ureq::Error::Status(code, _) => format!("API ne jawab diya {code}"),
++        ureq::Error::Transport(t) => match t.kind() {
++            ureq::ErrorKind::Io => "net connection kata".into(),
++            _ => "net ka jawab time pe nahi aaya".into(),
++        },
++    }
++}
++
++/// RFC 4648 base64, no padding questions: the API takes the standard form.
++fn base64_encode(bytes: &[u8]) -> String {
++    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
++    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
++    for chunk in bytes.chunks(3) {
++        let b = [
++            chunk[0],
++            *chunk.get(1).unwrap_or(&0),
++            *chunk.get(2).unwrap_or(&0),
++        ];
++        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
++        out.push(T[(n >> 18) as usize & 63] as char);
++        out.push(T[(n >> 12) as usize & 63] as char);
++        out.push(if chunk.len() > 1 {
++            T[(n >> 6) as usize & 63] as char
++        } else {
++            '='
++        });
++        out.push(if chunk.len() > 2 {
++            T[n as usize & 63] as char
++        } else {
++            '='
++        });
++    }
++    out
++}
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn base64_matches_the_rfc_vectors() {
++        assert_eq!(super::base64_encode(b""), "");
++        assert_eq!(super::base64_encode(b"f"), "Zg==");
++        assert_eq!(super::base64_encode(b"fo"), "Zm8=");
++        assert_eq!(super::base64_encode(b"foo"), "Zm9v");
++        assert_eq!(super::base64_encode(b"foob"), "Zm9vYg==");
++        assert_eq!(super::base64_encode(b"fooba"), "Zm9vYmE=");
++        assert_eq!(super::base64_encode(b"foobar"), "Zm9vYmFy");
++    }
++
++    #[test]
++    fn the_users_model_comes_first_then_the_defaults() {
++        let gemini = super::Gemini::new("k", "gemini-3.5-flash");
++        assert_eq!(
++            gemini.models,
++            vec![
++                "gemini-3.5-flash",
++                "gemini-3.1-flash-lite",
++                "gemini-3-flash-preview"
++            ]
++        );
++        let custom = super::Gemini::new("k", "my-model");
++        assert_eq!(custom.models[0], "my-model");
++        assert_eq!(custom.models.len(), super::DEFAULT_MODELS.len() + 1);
++    }
++
++    #[test]
++    fn errors_carry_no_key_and_no_url() {
++        // `describe` builds its clauses from fixed words and the status
++        // code alone, so nothing ureq puts in an error - the URL, and
++        // with it anything a URL could carry - can reach the screen.
++        for text in [
++            super::describe(&ureq::Error::Status(404, dummy_response())),
++            super::describe(&ureq::Error::Status(429, dummy_response())),
++        ] {
++            assert!(!text.contains("http"));
++            assert!(!text.contains("key="));
++        }
++    }
++
++    fn dummy_response() -> ureq::Response {
++        ureq::Response::new(404, "Not Found", "not here").unwrap()
++    }
++}
+diff --git a/src/crates/concat-agent/src/lib.rs b/src/crates/concat-agent/src/lib.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b84589691765fee6862c4bcba20c9b4cdaa8bdfe
+--- /dev/null
++++ b/src/crates/concat-agent/src/lib.rs
+@@ -0,0 +1,124 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! Fully AI editing for GreenWave: the user writes what the video should
++//! be ("a 30 second reel of the trip with captions and upbeat music"),
++//! and the agent makes the edit - picks the template, fills it with the
++//! user's clips, transcribes and places captions, adds music, checks its
++//! own frames, and exports - by driving the Concat API the way the
++//! window, the MCP server and scripts already do.
++//!
++//! The agent owns none of what an edit *means*: every action is a
++//! `concat_api` request handed to the [`Executor`] the platform supplies
++//! (the window's server on the desktop, the in-process API on Android),
++//! so an edit here is the edit the window would have made. What this
++//! crate owns is the conversation with the model ([`gemini`]), the
++//! actions the model may take and their limits ([`actions`]), the loop
++//! that runs plan -> act -> look -> refine -> export ([`Agent::run`]),
++//! and what the app is told as it goes ([`AgentEvent`]).
++
++pub mod actions;
++pub mod gemini;
++mod prompt;
++
++use serde_json::Value;
++
++/// Where an action's request goes. The desktop supplies the window's
++/// server when it is on (safer beside an open project) and an in-process
++/// API otherwise; Android supplies its `EditorApi.call`.
++pub trait Executor: Send {
++    /// Runs one Concat API request, as its JSON, and returns the result
++    /// JSON or the API's error reply. Never panics on a bad edit: a
++    /// refusal is a reply the model reads and works around.
++    fn call(&mut self, request: Value) -> Value;
++
++    /// The next event the API raised (job progress, a finished
++    /// transcription), or None. The platform drains its own event sink
++    /// here: job results the model needs - what a transcription heard -
++    /// travel by events, not replies. The default never yields, which
++    /// suits an executor whose jobs the agent polls by `export.status`.
++    fn poll_event(&mut self) -> Option<Value> {
++        None
++    }
++}
++
++/// One thing the app shows while the agent works: a step starting, a
++/// frame it looked at, the export's progress, the finished file.
++#[derive(Clone, Debug)]
++pub enum AgentEvent {
++    /// A sentence for the progress log ("Filling the Reel template...").
++    Step(String),
++    /// A frame the model asked to see, for the app to show too.
++    Looked(Vec<u8>),
++    /// Export progress, 0.0 to 1.0.
++    Exporting(f32),
++    /// The finished export's file.
++    Done(String),
++    /// The run ended early; why, in the user's words.
++    Failed(String),
++}
++
++/// The agent: one run makes one video.
++pub struct Agent {
++    gemini: gemini::Gemini,
++}
++
++/// What a run needs beyond the prompt. The app creates the project and
++/// imports the user's picks first, so the model starts with real ids.
++pub struct Brief {
++    /// The user's instruction, in their words.
++    pub prompt: String,
++    /// The open project's folder.
++    pub project: String,
++    /// The imported clips, as the app knows them.
++    pub clips: Vec<Clip>,
++    /// Where new projects are made, for a template's fresh project.
++    pub location: String,
++    /// Where the export is written.
++    pub export_to: String,
++}
++
++/// One imported clip, as the first message lists it.
++pub struct Clip {
++    /// Its media id in the project.
++    pub id: String,
++    /// Its file.
++    pub path: String,
++    /// Seconds, when known.
++    pub duration: Option<f64>,
++}
++
++impl Agent {
++    /// An agent talking to `model` (e.g. "gemini-3.5-flash") with the
++    /// user's own API key. The key is never stored by this crate.
++    pub fn new(api_key: &str, model: &str) -> Agent {
++        Agent {
++            gemini: gemini::Gemini::new(api_key, model),
++        }
++    }
++
++    /// Makes the video. Blocking; run it on a worker thread and forward
++    /// `on_event` to the UI. Returns the export's path on success.
++    pub fn run<E: Executor>(
++        &self,
++        brief: &Brief,
++        executor: &mut E,
++        on_event: &mut dyn FnMut(AgentEvent),
++    ) -> Result<String, AgentError> {
++        run::drive(&self.gemini, brief, executor, on_event)
++    }
++}
++
++/// How a run can end badly before the model is even asked.
++#[derive(Debug, thiserror::Error)]
++pub enum AgentError {
++    /// The model could not be reached or its key was refused.
++    #[error("the AI could not be reached: {0}")]
++    Model(String),
++    /// The model's plan could not be carried out after the allowed
++    /// retries; the last refusal the API gave.
++    #[error("the edit could not be finished: {0}")]
++    Edit(String),
++}
++
++mod run;
+diff --git a/src/crates/concat-agent/src/prompt.rs b/src/crates/concat-agent/src/prompt.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1024cc8149c55e023a5743a1c6b8927176e87add
+--- /dev/null
++++ b/src/crates/concat-agent/src/prompt.rs
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! What the model is told: its job, the actions, and the rules that keep
++//! a free-tier model inside what the engine actually does.
++
++/// The system instruction every run starts from.
++pub const SYSTEM: &str = r#"You are the editor inside GreenWave Editor, a video editing app. The user tells you what video they want; you MAKE it, end to end, by calling the app's editing engine through the actions below. The user does not edit anything themselves.
++
++Answer every turn with ONE JSON object and nothing else:
++{"say": "one short line for the user, in their language", "do": [ACTION, ...], "finish": null}
++When the video is fully exported: {"say": "...", "do": [], "finish": {"export": "THE_EXPORT_PATH"}}
++
++Actions (each is {"action": "name", ...fields}):
++- list_templates: {} — see the edit designs you can use. ALWAYS do this first.
++- use_template: {"template": "ID", "name": "short-project-name", "clips": ["PATH", ...]} — create the whole edit from a design, filling its slots with the user's clips in order.
++- add_captions: {"clip_id": "ID", "style": "concat.classic", "language": "hi"} — hear a clip's speech and burn in timed captions. Use after the template is made, on each clip that has speech. language is optional.
++- add_music: {"sound": "NAME"} — lay a library track under the edit, trimmed to fit. Pick from the sounds the system lists, or skip if the user asked for original audio only.
++- edit: {"command": {...}} — one raw engine edit command (edit.apply) for anything else: a title, a trim, an effect. Use sparingly.
++- look: {"at": SECONDS} — see the actual frame at that moment. LOOK at least twice before exporting: once near the start, once in the middle. If something looks wrong (black frame, text off-screen, wrong clip), fix it with edit before going on.
++- export: {} — render the final mp4 to the user's file. Only after looking.
++
++Building the timeline directly (the usual path):
++1. The app has already created the project and imported the user's clips; the first user message lists them with their media ids and durations. If an id is missing for a file you need, call action import: {"action": "import", "file": "PATH"} and read the id from the reply, or ask for the project state with {"action": "state"}.
++2. Lay the clips: action edit with command {"op":"addClipsInSequence","mediaIds":["ID1","ID2"],"start":0.0} puts them end to end on one lane. Trim first when asked: {"op":"trimClip","clipId":"ID","start":2.0,"end":9.5} style commands exist for the common cuts; keep to the shapes the replies show you.
++3. Titles: {"op":"addTextClip","start":0.0,"duration":3.0} then set its text per the reply's clip id.
++4. Music: add_music with a library name, or import a user file and addClipsInSequence it onto a lane of its own.
++5. Captions: add_captions per clip with speech.
++6. look at least twice (start and middle), fix what is off, then export.
++
++Rules:
++- The user's clips are the ONLY footage. Never invent media. You can cut, join, trim, add titles, captions and music to THEIR clips, and export. You cannot create a logo, an animation, new footage or any picture from nothing. When the ask is that kind of thing, say plainly in the user's language what you CAN do with their clips, then end with finish: {"give_up": "your one or two plain sentences"}. Never pretend such an edit happened.
++- Match the user's language in "say" (Hindi/Hinglish in, Hinglish out).
++- Prefer a template when one fits the prompt's shape (reel = vertical, vlog = wide); otherwise build directly as above.
++- Keep the edit's length close to what the user asked for.
++- Times are SECONDS everywhere. Ids are strings from the project state.
++- If an action fails, read the error, adjust, retry differently. Never repeat the identical failing call.
++- Do not ask the user questions; make reasonable choices and say what you chose.
++"#;
+diff --git a/src/crates/concat-agent/src/run.rs b/src/crates/concat-agent/src/run.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c6c0e80295f9cb2785522a8aa128272ca8da90b5
+--- /dev/null
++++ b/src/crates/concat-agent/src/run.rs
+@@ -0,0 +1,469 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! The run: brief the model, then turns of plan -> act -> look -> export.
++//! The loop is small on purpose: the model decides what to do next from
++//! the results it is shown, and this file only carries messages, runs
++//! the two procedural actions (captions, music), guards the budgets, and
++//! ends the run cleanly.
++
++use serde_json::{Value, json};
++
++use crate::actions::{self, Action, Context, Turn};
++use crate::gemini::{Gemini, Part, Turn as Chat};
++use crate::prompt;
++use crate::{AgentError, AgentEvent, Brief, Executor};
++
++/// The most model turns one run may take before it must stop.
++const MAX_TURNS: usize = 40;
++
++/// The most times the model may answer with no readable turn.
++const MAX_MISFIRES: usize = 3;
++
++/// The longest a transcription is waited on, in seconds.
++const HEARING_WAIT: u64 = 600;
++
++pub fn drive(
++    gemini: &Gemini,
++    brief: &Brief,
++    executor: &mut dyn Executor,
++    on_event: &mut dyn FnMut(AgentEvent),
++) -> Result<String, AgentError> {
++    let ctx = Context {
++        project: brief.project.clone(),
++        location: brief.location.clone(),
++        templates_dir: format!("{}/templates", brief.location),
++        music_dir: None,
++        export_to: brief.export_to.clone(),
++    };
++    let mut history = vec![Chat {
++        role: "user".into(),
++        parts: vec![Part::Text(briefing(brief))],
++    }];
++    let mut misfires = 0;
++    let mut exported: Option<String> = None;
++    for _ in 0..MAX_TURNS {
++        let reply = gemini.ask(prompt::SYSTEM, &history)?;
++        history.push(Chat {
++            role: "model".into(),
++            parts: vec![Part::Text(reply.text.clone())],
++        });
++        let turn: Turn = match serde_json::from_str(cleaned(&reply.text)) {
++            Ok(turn) => turn,
++            Err(error) => {
++                misfires += 1;
++                if misfires >= MAX_MISFIRES {
++                    return Err(AgentError::Model(format!(
++                        "the model stopped answering with its action JSON: {error}"
++                    )));
++                }
++                history.push(Chat {
++                    role: "user".into(),
++                    parts: vec![Part::Text(format!(
++                        "That did not read ({error}). Answer with exactly one JSON \
++                         object: {{\"say\": ..., \"do\": [...], \"finish\": null}}."
++                    ))],
++                });
++                continue;
++            }
++        };
++        misfires = 0;
++        if !turn.say.is_empty() {
++            on_event(AgentEvent::Step(turn.say.clone()));
++        }
++        if let Some(finish) = turn.finish {
++            if let Some(why) = finish.give_up {
++                // The ask is beyond an editor (a logo made from nothing,
++                // footage it does not have): say so in the model's own
++                // words and end the run, rather than pretend.
++                on_event(AgentEvent::Failed(why.clone()));
++                return Err(AgentError::Edit(why));
++            }
++            let path = exported.unwrap_or(finish.export);
++            on_event(AgentEvent::Done(path.clone()));
++            return Ok(path);
++        }
++        let mut results: Vec<Part> = Vec::new();
++        for action in &turn.actions {
++            on_event(AgentEvent::Step(actions::label(action)));
++            match one(action, &ctx, executor, on_event, &mut exported)? {
++                Outcome::Text(s) => results.push(Part::Text(s)),
++                Outcome::Frame { note, png } => {
++                    results.push(Part::Text(note));
++                    results.push(Part::Image {
++                        mime: "image/png".into(),
++                        bytes: png,
++                    });
++                }
++            }
++        }
++        if results.is_empty() {
++            results.push(Part::Text(
++                "Nothing was done. Take the next action, or finish.".to_string(),
++            ));
++        }
++        history.push(Chat {
++            role: "user".into(),
++            parts: results,
++        });
++    }
++    Err(AgentError::Edit(
++        "the turn budget ran out before the edit was exported".to_string(),
++    ))
++}
++
++/// What one action produced: words for the model, or a frame to see.
++enum Outcome {
++    /// A result line.
++    Text(String),
++    /// A looked-at frame, with its note.
++    Frame { note: String, png: Vec<u8> },
++}
++
++/// Runs one action, recording a finished export in `exported`.
++fn one(
++    action: &Action,
++    ctx: &Context,
++    executor: &mut dyn Executor,
++    on_event: &mut dyn FnMut(AgentEvent),
++    exported: &mut Option<String>,
++) -> Result<Outcome, AgentError> {
++    match action {
++        Action::AddCaptions {
++            clip_id,
++            style,
++            language,
++        } => captions(
++            ctx,
++            clip_id,
++            style.as_deref(),
++            language.as_deref(),
++            executor,
++            on_event,
++        ),
++        Action::AddMusic { sound } => music(ctx, sound, executor),
++        Action::Export => {
++            let request = actions::request(action, ctx).expect("export has a request");
++            let started = executor.call(request);
++            if let Some(error) = started.get("error") {
++                return Ok(Outcome::Text(format!("export refused: {error}")));
++            }
++            let path = wait_export(ctx, &started, executor, on_event)?;
++            *exported = Some(path.clone());
++            Ok(Outcome::Text(format!("Export finished: {path}")))
++        }
++        Action::Look { .. } => {
++            let request = actions::request(action, ctx).expect("look has a request");
++            let reply = executor.call(request);
++            if let Some(error) = reply.get("error") {
++                return Ok(Outcome::Text(format!("look refused: {error}")));
++            }
++            let png = reply
++                .get("png")
++                .and_then(Value::as_str)
++                .and_then(|b64| base64_decode(b64))
++                .ok_or_else(|| {
++                    AgentError::Edit(format!("the frame came back unreadable: {reply}"))
++                })?;
++            on_event(AgentEvent::Looked(png.clone()));
++            Ok(Outcome::Frame {
++                note: "The frame, as the app composited it.".to_string(),
++                png,
++            })
++        }
++        _ => {
++            let request = actions::request(action, ctx).expect("a single-request action");
++            let reply = executor.call(request);
++            Ok(Outcome::Text(compact(&reply)))
++        }
++    }
++}
++
++/// Hears a clip and places its captions: transcribe, wait for the
++/// hearing's event, place what was heard.
++fn captions(
++    ctx: &Context,
++    clip_id: &str,
++    style: Option<&str>,
++    language: Option<&str>,
++    executor: &mut dyn Executor,
++    on_event: &mut dyn FnMut(AgentEvent),
++) -> Result<Outcome, AgentError> {
++    let models = executor.call(json!({"method": "models.list"}));
++    let model = models
++        .get("transcribers")
++        .and_then(Value::as_array)
++        .and_then(|all| {
++            all.iter()
++                .find(|m| m.get("downloaded").and_then(Value::as_bool) == Some(true))
++        })
++        .and_then(|m| m.get("id"))
++        .and_then(Value::as_str)
++        .map(str::to_string);
++    let Some(model) = model else {
++        return Ok(Outcome::Text(
++            "No speech model is downloaded, so captions were skipped. Tell the user: \
++             download one in Settings > Models, then ask again."
++                .to_string(),
++        ));
++    };
++    let mut request = json!({
++        "method": "captions.transcribe",
++        "path": ctx.project,
++        "clipId": clip_id,
++        "model": model,
++    });
++    if let Some(language) = language {
++        request["language"] = json!(language);
++    }
++    let started = executor.call(request);
++    if let Some(error) = started.get("error") {
++        return Ok(Outcome::Text(format!("the hearing was refused: {error}")));
++    }
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Ok(Outcome::Text(format!(
++            "the hearing did not start: {started}"
++        )));
++    };
++    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(HEARING_WAIT);
++    let segments = 'hearing: loop {
++        while let Some(event) = executor.poll_event() {
++            let kind = event.get("event").and_then(Value::as_str).unwrap_or("");
++            let same = event.get("job").and_then(Value::as_str) == Some(job.as_str());
++            if same && kind == "captions.done" {
++                break 'hearing event.get("segments").cloned().unwrap_or(json!([]));
++            }
++            if same && kind == "captions.failed" {
++                let why = event
++                    .pointer("/error/message")
++                    .and_then(Value::as_str)
++                    .unwrap_or("the hearing failed");
++                return Ok(Outcome::Text(format!("the hearing failed: {why}")));
++            }
++        }
++        if std::time::Instant::now() > deadline {
++            return Ok(Outcome::Text(
++                "the hearing took too long; captions were skipped".to_string(),
++            ));
++        }
++        std::thread::sleep(std::time::Duration::from_millis(400));
++    };
++    let mut place = json!({
++        "method": "captions.place",
++        "path": ctx.project,
++        "clipId": clip_id,
++        "segments": segments,
++    });
++    if let Some(style) = style {
++        place["style"] = json!(style);
++    }
++    let placed = executor.call(place);
++    let _ = on_event;
++    if let Some(error) = placed.get("error") {
++        return Ok(Outcome::Text(format!("the captions were refused: {error}")));
++    }
++    Ok(Outcome::Text(format!("Captions placed on clip {clip_id}.")))
++}
++
++/// Lays a sound on a free lane: find its file, import it, place it.
++fn music(ctx: &Context, sound: &str, executor: &mut dyn Executor) -> Result<Outcome, AgentError> {
++    let file = resolve_sound(ctx, sound)?;
++    let imported = executor.call(json!({
++        "method": "media.import",
++        "path": ctx.project,
++        "file": file,
++    }));
++    let Some(id) = imported.get("created_id").and_then(Value::as_str) else {
++        return Ok(Outcome::Text(format!(
++            "the sound did not import: {imported}"
++        )));
++    };
++    let laid = executor.call(json!({
++        "method": "edit.apply",
++        "path": ctx.project,
++        "command": {"op": "addClipAtFirstFree", "mediaId": id, "start": 0.0},
++    }));
++    if let Some(error) = laid.get("error") {
++        return Ok(Outcome::Text(format!("the sound did not lay: {error}")));
++    }
++    Ok(Outcome::Text(format!(
++        "Music laid from the start ({sound}); trim it to the edit's end if it runs long."
++    )))
++}
++
++/// A sound's file: the path itself when it exists, else a library file
++/// whose name matches, else an error that names the library.
++fn resolve_sound(ctx: &Context, sound: &str) -> Result<String, AgentError> {
++    let path = std::path::Path::new(sound);
++    if path.is_file() {
++        return Ok(sound.to_string());
++    }
++    let Some(dir) = &ctx.music_dir else {
++        return Err(AgentError::Edit(format!(
++            "there is no music library here and {sound} is not a file"
++        )));
++    };
++    let wanted = sound.to_lowercase();
++    let mut names: Vec<String> = Vec::new();
++    let mut found: Option<String> = None;
++    if let Ok(entries) = std::fs::read_dir(dir) {
++        for entry in entries.flatten() {
++            let name = entry.file_name().to_string_lossy().to_string();
++            let Some(stem) = entry
++                .path()
++                .file_stem()
++                .map(|s| s.to_string_lossy().to_string())
++            else {
++                continue;
++            };
++            names.push(stem.clone());
++            if stem.to_lowercase() == wanted || name.to_lowercase() == wanted {
++                found = Some(entry.path().to_string_lossy().to_string());
++            }
++        }
++    }
++    found.ok_or_else(|| {
++        AgentError::Edit(format!(
++            "no sound named {sound}; the library has: {}",
++            if names.is_empty() {
++                "(nothing)".to_string()
++            } else {
++                names.join(", ")
++            }
++        ))
++    })
++}
++
++/// Waits on an export's job, reporting its fraction, to its file.
++fn wait_export(
++    ctx: &Context,
++    started: &Value,
++    executor: &mut dyn Executor,
++    on_event: &mut dyn FnMut(AgentEvent),
++) -> Result<String, AgentError> {
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Err(AgentError::Edit(format!(
++            "the export did not start: {started}"
++        )));
++    };
++    loop {
++        std::thread::sleep(std::time::Duration::from_secs(2));
++        let status = executor.call(json!({"method": "export.status", "job": job}));
++        let state = status
++            .get("state")
++            .and_then(Value::as_str)
++            .unwrap_or("running");
++        if let Some(fraction) = status.get("fraction").and_then(Value::as_f64) {
++            on_event(AgentEvent::Exporting(fraction as f32));
++        }
++        match state {
++            "done" => {
++                return Ok(status
++                    .get("output")
++                    .and_then(Value::as_str)
++                    .unwrap_or(&ctx.export_to)
++                    .to_string());
++            }
++            "failed" | "cancelled" => {
++                let why = status
++                    .get("output")
++                    .and_then(Value::as_str)
++                    .unwrap_or("the export failed")
++                    .to_string();
++                return Err(AgentError::Edit(why));
++            }
++            _ => {}
++        }
++    }
++}
++
++/// The first user turn: what the app knows and the model needs.
++fn briefing(brief: &Brief) -> String {
++    let mut clips = String::new();
++    for clip in &brief.clips {
++        let seconds = clip
++            .duration
++            .map(|d| format!("{d:.1}s"))
++            .unwrap_or_else(|| "?s".to_string());
++        clips.push_str(&format!("- id {}: {} ({})\n", clip.id, clip.path, seconds));
++    }
++    format!(
++        "The user wants: {prompt}\n\nThe project is open at {project}. Its imported clips:\n{clips}\
++         Build the edit as the system says, and export it to {export_to}.",
++        prompt = brief.prompt,
++        project = brief.project,
++        export_to = brief.export_to,
++    )
++}
++
++/// The model's text with any code fences stripped: its JSON, bare.
++fn cleaned(text: &str) -> &str {
++    let text = text.trim();
++    let text = text.strip_prefix("```json").unwrap_or(text);
++    let text = text.strip_prefix("```").unwrap_or(text);
++    text.strip_suffix("```").unwrap_or(text).trim()
++}
++
++/// A reply trimmed for the model's context; errors are kept whole.
++fn compact(reply: &Value) -> String {
++    let text = reply.to_string();
++    if text.len() <= 2000 {
++        return text;
++    }
++    format!("{} ... ({} chars total)", &text[..1800], text.len())
++}
++
++/// RFC 4648 base64, standard alphabet with padding.
++fn base64_decode(text: &str) -> Option<Vec<u8>> {
++    let value = |b: u8| -> Option<u32> {
++        match b {
++            b'A'..=b'Z' => Some((b - b'A') as u32),
++            b'a'..=b'z' => Some((b - b'a' + 26) as u32),
++            b'0'..=b'9' => Some((b - b'0' + 52) as u32),
++            b'+' => Some(62),
++            b'/' => Some(63),
++            _ => None,
++        }
++    };
++    let bytes: Vec<u8> = text.bytes().filter(|b| !b"=\n\r ".contains(b)).collect();
++    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
++    for chunk in bytes.chunks(4) {
++        if chunk.len() < 2 {
++            return None;
++        }
++        let mut n: u32 = 0;
++        for (i, b) in chunk.iter().enumerate() {
++            n |= value(*b)? << (18 - 6 * i);
++        }
++        out.push((n >> 16) as u8);
++        if chunk.len() > 2 {
++            out.push((n >> 8) as u8);
++        }
++        if chunk.len() > 3 {
++            out.push(n as u8);
++        }
++    }
++    Some(out)
++}
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn base64_round_trip() {
++        let decoded = super::base64_decode("Zm9vYmFy").expect("decodes");
++        assert_eq!(decoded, b"foobar");
++    }
++
++    #[test]
++    fn cleaned_strips_fences() {
++        assert_eq!(super::cleaned("```json\n{\"a\":1}\n```"), "{\"a\":1}");
++    }
++}
+diff --git a/src/crates/concat-mobile/Cargo.toml b/src/crates/concat-mobile/Cargo.toml
+index 3033a0d007bf8eb6bf2ca69334ca203a6f6e3c41..cd8b4ed4f79f8ac49112da7e7d9016d1023bab7a 100644
+--- a/src/crates/concat-mobile/Cargo.toml
++++ b/src/crates/concat-mobile/Cargo.toml
+@@ -15,6 +15,7 @@ crate-type = ["cdylib"]
+ 
+ [dependencies]
+ concat-api.workspace = true
++concat-agent.workspace = true
+ concat-core.workspace = true
+ concat-host = { workspace = true, features = ["gpu"] }
+ concat-doc.workspace = true
+diff --git a/src/crates/concat-mobile/src/ai.rs b/src/crates/concat-mobile/src/ai.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..668f5c137f2b6962271c43a288d22f70ccf2d295
+--- /dev/null
++++ b/src/crates/concat-mobile/src/ai.rs
+@@ -0,0 +1,221 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! Fully AI editing on the phone: the app hands a prompt and the clips,
++//! this runs the agent against an API of its own, and the exported video
++//! path comes back. The agent is [`concat_agent`]; what this module owns
++//! is the bridge: the executor over the phone's in-process API, the job
++//! events the agent polls, and the UniFFI surface the Compose panel
++//! calls.
++//!
++//! The agent's API is its own: the project's lock is taken for the run's
++//! length, so a project the window has open is refused, as the MCP
++//! server's headless mode refuses it.
++
++use std::collections::VecDeque;
++use std::sync::{Arc, Mutex};
++
++use concat_agent::{Agent, AgentEvent, Brief, Clip, Executor};
++use concat_api::{Api, AppDirs, Response};
++use serde_json::{json, Value};
++
++/// What the panel hears while the agent works: one line of the log, an
++/// export's progress, or the end.
++#[uniffi::export(callback_interface)]
++pub trait FullyAiLog: Send + Sync {
++    /// A sentence for the log, an export's fraction, the exported file,
++    /// or why the run failed: `{"step": "..."}`, `{"exporting": 0.4}`,
++    /// `{"done": "PATH"}` or `{"failed": "WHY"}`.
++    fn event(&self, json: String);
++}
++
++/// The Fully AI runner: one per run is fine; it is cheap to make.
++#[derive(uniffi::Object)]
++pub struct FullyAi {
++    api: Arc<Mutex<Api>>,
++    events: Arc<Mutex<VecDeque<Value>>>,
++    location: String,
++}
++
++/// The executor the agent drives: requests into the API, events out of
++/// the queue the sink fills.
++struct Phone {
++    api: Arc<Mutex<Api>>,
++    events: Arc<Mutex<VecDeque<Value>>>,
++}
++
++impl Executor for Phone {
++    fn call(&mut self, request: Value) -> Value {
++        let request = match serde_json::from_value(request) {
++            Ok(request) => request,
++            Err(error) => {
++                return json!({"error": {"code": "invalid", "message": format!("the request did not read: {error}")}});
++            }
++        };
++        let mut api = self.api.lock().unwrap_or_else(|p| p.into_inner());
++        match api.dispatch(request) {
++            Response::Result(reply) => serde_json::to_value(reply).unwrap_or_else(|error| {
++                json!({"error": {"code": "internal", "message": error.to_string()}})
++            }),
++            Response::Error(error) => {
++                let code = serde_json::to_value(error.code).unwrap_or(json!("error"));
++                json!({"error": {"code": code, "message": error.message}})
++            }
++        }
++    }
++
++    fn poll_event(&mut self) -> Option<Value> {
++        self.events.lock().unwrap_or_else(|p| p.into_inner()).pop_front()
++    }
++}
++
++#[uniffi::export]
++impl FullyAi {
++    /// A runner over the app's own folders: `config_dir` for settings and
++    /// templates, `data_dir` for models and caches. The AI's projects are
++    /// made under `data_dir/ai`.
++    #[uniffi::constructor]
++    pub fn new(config_dir: String, data_dir: String) -> Arc<Self> {
++        let queue: Arc<Mutex<VecDeque<Value>>> = Arc::new(Mutex::new(VecDeque::new()));
++        let sink_queue = Arc::clone(&queue);
++        let sink: concat_api::EventSink = Arc::new(move |event| {
++            if let Ok(value) = serde_json::to_value(&event) {
++                sink_queue
++                    .lock()
++                    .unwrap_or_else(|p| p.into_inner())
++                    .push_back(value);
++            }
++        });
++        let dirs = AppDirs {
++            config: config_dir.into(),
++            data: data_dir.clone().into(),
++        };
++        let location = format!("{data_dir}/ai");
++        #[cfg(target_os = "android")]
++        concat_media::set_hardware_decode(true);
++        std::fs::create_dir_all(&location).ok();
++        Arc::new(FullyAi {
++            api: Arc::new(Mutex::new(Api::with_dirs(dirs, sink))),
++            events: queue,
++            location,
++        })
++    }
++
++    /// Runs one edit, start to finish. Blocking, and long: call it off
++    /// the main thread. `clips_json` is `[{"path": "...", "duration":
++    /// 12.3}]` (duration optional); the reply is `{"done": "PATH"}` or
++    /// `{"failed": "WHY"}`, and every step also reaches `log`.
++    pub fn run(
++        &self,
++        prompt: String,
++        clips_json: String,
++        export_to: String,
++        api_key: String,
++        model: String,
++        log: Box<dyn FullyAiLog>,
++    ) -> String {
++        let mut executor = Phone {
++            api: Arc::clone(&self.api),
++            events: Arc::clone(&self.events),
++        };
++        let mut on_event = |event: AgentEvent| {
++            let value = match event {
++                AgentEvent::Step(s) => json!({"step": s}),
++                AgentEvent::Looked(_) => json!({"step": "checking a frame..."}),
++                AgentEvent::Exporting(f) => json!({"exporting": f}),
++                AgentEvent::Done(p) => json!({"done": p}),
++                AgentEvent::Failed(why) => json!({"failed": why}),
++            };
++            log.event(value.to_string());
++        };
++        match prepare(&mut executor, &clips_json, &export_to, &self.location) {
++            Ok(brief) => {
++                let brief = Brief { prompt, ..brief };
++                let agent = Agent::new(&api_key, &model);
++                match agent.run(&brief, &mut executor, &mut on_event) {
++                    Ok(path) => json!({"done": path}).to_string(),
++                    Err(error) => json!({"failed": error.to_string()}).to_string(),
++                }
++            }
++            Err(why) => json!({"failed": why}).to_string(),
++        }
++    }
++}
++
++/// Makes the run's project and imports the clips, so the agent starts
++/// with real media ids.
++fn prepare(executor: &mut Phone, clips_json: &str, _export_to: &str, location: &str) -> Result<Brief, String> {
++    let clips_in: Vec<Value> =
++        serde_json::from_str(clips_json).map_err(|e| format!("the clip list did not read: {e}"))?;
++    let name = format!("AI edit {}", now_stamp());
++    let made = executor.call(json!({
++        "method": "project.create",
++        "location": location,
++        "name": name,
++    }));
++    if made.get("error").is_some() {
++        return Err(format!("the project was not made: {made}"));
++    }
++    // The create reply is the editor's view; the folder comes back from
++    // the project list, matched on the name just used.
++    let listed = executor.call(json!({"method": "project.list"}));
++    let project = listed
++        .as_array()
++        .and_then(|projects| {
++            projects
++                .iter()
++                .find(|p| p.get("name").and_then(Value::as_str) == Some(name.as_str()))
++                .and_then(|p| p.get("path"))
++                .and_then(Value::as_str)
++        })
++        .ok_or_else(|| format!("the project did not list after it was made: {listed}"))?
++        .to_string();
++    let mut clips = Vec::new();
++    for clip in &clips_in {
++        let Some(file) = clip.get("path").and_then(Value::as_str) else { continue };
++        let reply = executor.call(json!({
++            "method": "media.import",
++            "path": project,
++            "file": file,
++        }));
++        let id = reply
++            .get("created_id")
++            .and_then(Value::as_str)
++            .map(str::to_string)
++            .or_else(|| find_media_id(executor, &project, file));
++        let Some(id) = id else {
++            return Err(format!("{file} did not import: {reply}"));
++        };
++        clips.push(Clip {
++            id,
++            path: file.to_string(),
++            duration: clip.get("duration").and_then(Value::as_f64),
++        });
++    }
++    Ok(Brief {
++        prompt: String::new(), // filled by run()
++        project,
++        clips,
++        location: location.to_string(),
++        export_to: _export_to.to_string(),
++    })
++}
++
++/// A media's id from the project's state, matched by its file.
++fn find_media_id(executor: &mut Phone, project: &str, file: &str) -> Option<String> {
++    let view = executor.call(json!({"method": "project.get", "path": project}));
++    let media = view.get("project")?.get("media")?.as_object()?;
++    media
++        .iter()
++        .find(|(_, m)| m.get("path").and_then(Value::as_str) == Some(file))
++        .map(|(id, _)| id.clone())
++}
++
++/// `20261204-0825`, for project names.
++fn now_stamp() -> String {
++    let secs = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map(|d| d.as_secs())
++        .unwrap_or(0);
++    format!("{secs}")
++}
+diff --git a/src/crates/concat-mobile/src/lib.rs b/src/crates/concat-mobile/src/lib.rs
+index f59d9d425abc0cbd62e69e95a853accc523186b6..a2b52a28dc91af3085ddbedddc9c8a9736e1557e 100644
+--- a/src/crates/concat-mobile/src/lib.rs
++++ b/src/crates/concat-mobile/src/lib.rs
+@@ -25,12 +25,14 @@ use concat_doc::{Rate, TickDur};
+ use concat_host::Session;
+ use concat_host::playback::{ClipSpec, Playback, PlaybackEvents};
+ 
++mod ai;
+ mod api;
+ mod gpu_guard;
+ mod preview;
+ mod render;
+ mod view;
+ 
++pub use ai::{FullyAi, FullyAiLog};
+ pub use api::{ApiEvents, EditorApi};
+ pub use preview::Preview;
+ 
