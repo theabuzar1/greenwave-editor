@@ -12,7 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -32,27 +32,27 @@ import app.concat.editor.api.ClipKind
 
 /** Surfaces, text, accent and status: dark.slint's values. */
 object ConcatColors {
-    val page = Color(0xFF0E0E10)
-    val launchPanel = Color(0xFF161619)
-    val launchRaised = Color(0xFF1E1E22)
-    val launchField = Color(0xFF26262B)
-    val fieldActive = Color(0xFF313138)
-    val panel = Color(0xFF212123)
-    val raised = Color(0xFF2B2B2E)
-    val well = Color(0xFF19191B)
-    val line = Color(0x1AFFFFFF)
-    val lineStrong = Color(0x33FFFFFF)
+    val page = Color(0xFFF5F1E6)
+    val launchPanel = Color(0xFFFBF8EF)
+    val launchRaised = Color(0xFFEFE9DA)
+    val launchField = Color(0xFFE9E1CD)
+    val fieldActive = Color(0xFFDFD6BE)
+    val panel = Color(0xFFFBF8EF)
+    val raised = Color(0xFFEFE9DA)
+    val well = Color(0xFFE9E1CD)
+    val line = Color(0x33786E50)
+    val lineStrong = Color(0x66786E50)
 
-    val fg = Color(0xFFF5F5F7)
-    val fgMuted = Color(0xFFA1A1A6)
-    val fgDim = Color(0xFF6E6E73)
-    val fgHot = Color(0xFFFFFFFF)
+    val fg = Color(0xFF1D231B)
+    val fgMuted = Color(0xFF6A7360)
+    val fgDim = Color(0xFF9AA08E)
+    val fgHot = Color(0xFF000000)
 
-    val accent = Color(0xFFCBF53F)
-    val accentHover = Color(0xFFD9FF63)
-    val accentSoft = Color(0x33CBF53F)
+    val accent = Color(0xFF3C5636)
+    val accentHover = Color(0xFF4A6B42)
+    val accentSoft = Color(0x333C5636)
     /** Ink on the accent: text and icons on a lime button. */
-    val onAccent = Color(0xFF15220A)
+    val onAccent = Color(0xFFF5F1E6)
 
     val green = Color(0xFF30D158)
     val warn = Color(0xFFFFB340)
@@ -187,7 +187,7 @@ private val shapes = Shapes(
 @Composable
 fun ConcatTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(
+        colorScheme = lightColorScheme(
             primary = ConcatColors.accent,
             onPrimary = ConcatColors.onAccent,
             primaryContainer = ConcatColors.accentSoft,
