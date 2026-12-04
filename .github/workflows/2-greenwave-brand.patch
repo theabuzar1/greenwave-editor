@@ -1,5 +1,5 @@
 diff --git a/README.md b/README.md
-index 0f81f23..93e9c0d 100644
+index 0f81f23bb4e627909776f7feb7a02e3c21546021..93e9c0d711dafaeac99de9095296c6616359a529 100644
 --- a/README.md
 +++ b/README.md
 @@ -1,3 +1,13 @@
@@ -17,7 +17,7 @@ index 0f81f23..93e9c0d 100644
    <img src="https://cdn.jsdelivr.net/gh/jub0t/Concat@main/assets/concat-mark-dark.png" alt="Concat" width="100" />
  </p>
 diff --git a/android-native/app/build.gradle.kts b/android-native/app/build.gradle.kts
-index 6dc9611..d76b6ab 100644
+index 6dc9611d245d31789929496888195d25f12d286d..d76b6ab1ffcf47ef33914723aa025fb6a102a4f5 100644
 --- a/android-native/app/build.gradle.kts
 +++ b/android-native/app/build.gradle.kts
 @@ -33,7 +33,7 @@ android {
@@ -30,7 +30,7 @@ index 6dc9611..d76b6ab 100644
          targetSdk = 35
          versionCode = concatVersionCode
 diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
-index 8c6279c..e22c468 100644
+index 8c6279c76ebd0d30c26fd400b10f7e0fcaeba757..e22c4683d343b7cebd4f0b226392f86ba5518f73 100644
 --- a/android-native/app/src/main/AndroidManifest.xml
 +++ b/android-native/app/src/main/AndroidManifest.xml
 @@ -24,7 +24,7 @@
@@ -43,7 +43,7 @@ index 8c6279c..e22c468 100644
          android:localeConfig="@xml/locales_config"
          android:theme="@android:style/Theme.Material.NoActionBar">
 diff --git a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt b/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
-index 9d6c2fd..2fe7aa7 100644
+index 9d6c2fdc47ec40041d6054243407a29fdf63bad9..2fe7aa7bbfe5b4313ff36db4e78bb2e52320b03c 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
 @@ -40,7 +40,7 @@ class ConcatApplication : Application() {
@@ -56,10 +56,20 @@ index 9d6c2fd..2fe7aa7 100644
      /** Where picked files are copied: the engine reads paths, not content URIs. */
      val mediaDir: File get() = File(filesDir, "media").apply { mkdirs() }
 diff --git a/android-native/app/src/main/java/app/concat/editor/MainActivity.kt b/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
-index 26e95eb..a8dfc73 100644
+index 26e95eb057b6f7317d1e30c4905e301788965159..2ba978f986dd3b98519aad7c561c849037aca754 100644
 --- a/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/MainActivity.kt
-@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
+@@ -10,7 +10,9 @@ import androidx.activity.ComponentActivity
+ import androidx.activity.SystemBarStyle
+ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.saveable.rememberSaveable
+@@ -20,12 +22,18 @@ import androidx.lifecycle.lifecycleScope
  import androidx.lifecycle.repeatOnLifecycle
  import app.concat.editor.engine.Wakefulness
  import app.concat.editor.ui.EngineFailedScreen
@@ -67,11 +77,30 @@ index 26e95eb..a8dfc73 100644
  import app.concat.editor.ui.editor.EditorScreen
  import app.concat.editor.ui.projects.ProjectsScreen
  import app.concat.editor.ui.settings.SettingsScreen
-@@ -66,8 +67,11 @@ class MainActivity : ComponentActivity() {
+ import app.concat.editor.ui.settings.AppLanguage
+ import app.concat.editor.ui.theme.ConcatTheme
++import app.concat.editor.ui.update.UpdateInfo
++import app.concat.editor.ui.update.UpdateDialog
++import app.concat.editor.ui.update.fetchUpdate
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
+ 
+ /** Three screens: the projects, the editor on one of them, and settings. */
+ class MainActivity : ComponentActivity() {
+@@ -66,8 +74,19 @@ class MainActivity : ComponentActivity() {
                  // A new editor each time a project opens, even the same one again.
                  var session by rememberSaveable { mutableIntStateOf(0) }
                  var settings by rememberSaveable { mutableStateOf(false) }
 +                var ai by rememberSaveable { mutableStateOf(false) }
++                // Once at launch, off the main thread: a newer build on
++                // the site gets its "update kar lo" sheet; any failure
++                // is silent and the app opens as usual.
++                var update by remember { mutableStateOf<UpdateInfo?>(null) }
++                LaunchedEffect(Unit) {
++                    update = withContext(Dispatchers.IO) { fetchUpdate(this@MainActivity) }
++                }
++                UpdateDialog(update) { update = null }
                  val path = open
 -                if (path == null && settings) {
 +                if (path == null && ai) {
@@ -80,7 +109,7 @@ index 26e95eb..a8dfc73 100644
                      SettingsScreen(onBack = { settings = false })
                  } else if (path == null) {
                      ProjectsScreen(
-@@ -77,6 +81,7 @@ class MainActivity : ComponentActivity() {
+@@ -77,6 +96,7 @@ class MainActivity : ComponentActivity() {
                              open = project
                          },
                          onSettings = { settings = true },
@@ -89,7 +118,7 @@ index 26e95eb..a8dfc73 100644
                  } else {
                      EditorScreen(path, session, onClosed = {
 diff --git a/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt b/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
-index cf0e2d2..874faa0 100644
+index cf0e2d2df9cd9064fd61e812a8d64e635f0b4912..874faa0cc738ad9573f306be1fc12ea9a18b5dbb 100644
 --- a/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/engine/EngineBridge.kt
 @@ -32,6 +32,28 @@ interface EngineBridge {
@@ -122,7 +151,7 @@ index cf0e2d2..874faa0 100644
  
  /** One project's picture and sound. */
 diff --git a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
-index 760be55..d5f893b 100644
+index 760be55e117b26fa78c9bc274197fcdc8c976272..d5f893b6cd8275ddc9d24205e0116f422bcad8a0 100644
 --- a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
 @@ -118,7 +118,7 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
@@ -152,10 +181,10 @@ index 760be55..d5f893b 100644
              }
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt
 new file mode 100644
-index 0000000..293b78e
+index 0000000000000000000000000000000000000000..6b6bee7dfa5bf0e315db49e1cb03c89e76b56c56
 --- /dev/null
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/ai/AiScreen.kt
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,264 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -168,6 +197,7 @@ index 0000000..293b78e
 +import androidx.activity.result.contract.ActivityResultContracts
 +import androidx.compose.foundation.background
 +import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
 +import androidx.compose.foundation.layout.Column
 +import androidx.compose.foundation.layout.Row
 +import androidx.compose.foundation.layout.Spacer
@@ -181,7 +211,13 @@ index 0000000..293b78e
 +import androidx.compose.foundation.lazy.rememberLazyListState
 +import androidx.compose.foundation.shape.RoundedCornerShape
 +import androidx.compose.foundation.text.KeyboardOptions
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.ArrowDropDown
 +import androidx.compose.material3.Button
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.Icon
++import androidx.compose.material3.IconButton
 +import androidx.compose.material3.CircularProgressIndicator
 +import androidx.compose.material3.OutlinedButton
 +import androidx.compose.material3.OutlinedTextField
@@ -218,6 +254,9 @@ index 0000000..293b78e
 + * private settings and goes only to Google, over HTTPS, when a run
 + * starts.
 + */
++/** The Gemini free-tier ids on offer, live from the API docs (checked 2026-12-04). */
++val GEMINI_MODELS = listOf("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-3-flash-preview")
++
 +@Composable
 +fun AiScreen(onBack: () -> Unit) {
 +    val context = LocalContext.current
@@ -225,7 +264,13 @@ index 0000000..293b78e
 +    val prefs = remember { context.getSharedPreferences("fully_ai", Context.MODE_PRIVATE) }
 +    var prompt by remember { mutableStateOf("") }
 +    var apiKey by remember { mutableStateOf(prefs.getString("key", "") ?: "") }
-+    var model by remember { mutableStateOf(prefs.getString("model", "gemini-3.8-flash") ?: "gemini-3.8-flash") }
++    // The free-tier Gemini ids the run tries, first one the default. A
++    // stored id that was never real (an earlier build shipped one) is
++    // forgotten, so the phone heals itself without a reinstall.
++    var model by remember {
++        val stored = prefs.getString("model", null)?.trim().orEmpty()
++        mutableStateOf(stored.takeIf { it.isNotEmpty() && it != "gemini-3.8-flash" } ?: GEMINI_MODELS.first())
++    }
 +    var clips by remember { mutableStateOf<List<File>>(emptyList()) }
 +    var running by remember { mutableStateOf(false) }
 +    var progress by remember { mutableStateOf<Float?>(null) }
@@ -300,17 +345,37 @@ index 0000000..293b78e
 +            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
 +            enabled = !running,
 +        )
-+        OutlinedTextField(
-+            value = model,
-+            onValueChange = {
-+                model = it.trim()
-+                prefs.edit().putString("model", model).apply()
-+            },
-+            label = { Text("Model") },
-+            modifier = Modifier.fillMaxWidth(),
-+            singleLine = true,
-+            enabled = !running,
-+        )
++        var modelMenu by remember { mutableStateOf(false) }
++        Box {
++            OutlinedTextField(
++                value = model,
++                onValueChange = {
++                    model = it.trim()
++                    prefs.edit().putString("model", model).apply()
++                },
++                label = { Text("Model") },
++                modifier = Modifier.fillMaxWidth(),
++                singleLine = true,
++                enabled = !running,
++                trailingIcon = {
++                    IconButton(onClick = { modelMenu = true }, enabled = !running) {
++                        Icon(Icons.Default.ArrowDropDown, contentDescription = "Model chunein")
++                    }
++                },
++            )
++            DropdownMenu(expanded = modelMenu, onDismissRequest = { modelMenu = false }) {
++                GEMINI_MODELS.forEach { choice ->
++                    DropdownMenuItem(
++                        text = { Text(choice) },
++                        onClick = {
++                            model = choice
++                            prefs.edit().putString("model", choice).apply()
++                            modelMenu = false
++                        },
++                    )
++                }
++            }
++        }
 +
 +        Button(
 +            onClick = {
@@ -385,7 +450,7 @@ index 0000000..293b78e
 +    target
 +}.getOrNull()
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
-index 5e04f1d..9c0e85c 100644
+index 5e04f1d7bd198a2bd7f699e17e07236d00179c12..9c0e85c9976c28186ad8c985c2b5a8cb035719ce 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
 @@ -749,7 +749,7 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
@@ -398,7 +463,7 @@ index 5e04f1d..9c0e85c 100644
          }
      }
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
-index 54e5c03..44b69fa 100644
+index 54e5c039798fa4a348b973318a2d12b6a5d7c080..44b69fadf54769df1c68c99ac918719cbfe5f16c 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 @@ -256,6 +256,7 @@ class ProjectsViewModel(application: Application) : AndroidViewModel(application
@@ -427,7 +492,7 @@ index 54e5c03..44b69fa 100644
          }
          item(span = { GridItemSpan(maxLineSpan) }) {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
-index aafbea0..b69e168 100644
+index aafbea0ac08d750e690d53863bb2ee75d3cdad49..b69e168beffaff14e69c90c0bd5a4d0cd8905808 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
 @@ -131,13 +131,13 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
@@ -447,7 +512,7 @@ index aafbea0..b69e168 100644
                      }) {
                          Text(stringResource(if (copied) R.string.phoneSettings_copied else R.string.phoneSettings_copyDetails))
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
-index 10f93ca..fc63c5c 100644
+index 10f93caa34b1544dc5b4736b3ca94e6e9ca0f3c6..fc63c5c173b77e8aca802db98f06bd2624a164a1 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
 @@ -48,11 +48,11 @@ object ConcatColors {
@@ -466,6 +531,95 @@ index 10f93ca..fc63c5c 100644
  
      val green = Color(0xFF30D158)
      val warn = Color(0xFFFFB340)
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e162c6aa7ae0148f8572d358a488a238a490c571
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
+@@ -0,0 +1,83 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++package app.concat.editor.ui.update
++
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.platform.LocalContext
++import org.json.JSONObject
++import java.net.HttpURLConnection
++import java.net.URL
++
++/** Where the site says what the newest app is. */
++const val VERSION_URL = "https://greenwave-editor.vercel.app/version.json"
++
++/** A newer app the site offers. */
++data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
++
++private fun currentVersionCode(context: Context): Long {
++    val info = context.packageManager.getPackageInfo(context.packageName, 0)
++    return if (android.os.Build.VERSION.SDK_INT >= 28) {
++        info.longVersionCode
++    } else {
++        @Suppress("DEPRECATION")
++        info.versionCode.toLong()
++    }
++}
++
++/**
++ * Asks the site for the newest version: the newer build's info, or null
++ * when this app is current. Every failure is silent - offline, a slow
++ * network or a broken reply must never keep the app from opening.
++ */
++fun fetchUpdate(context: Context): UpdateInfo? = runCatching {
++    val connection = URL(VERSION_URL).openConnection() as HttpURLConnection
++    connection.connectTimeout = 8_000
++    connection.readTimeout = 8_000
++    connection.useCaches = false
++    val body = connection.inputStream.bufferedReader().use { it.readText() }
++    connection.disconnect()
++    val json = JSONObject(body)
++    val code = json.getLong("versionCode")
++    if (code > currentVersionCode(context)) {
++        UpdateInfo(code, json.getString("url"), json.optString("notes"))
++    } else {
++        null
++    }
++}.getOrNull()
++
++/** The "update kar lo" sheet over the home screen when [info] is set. */
++@Composable
++fun UpdateDialog(info: UpdateInfo?, onLater: () -> Unit) {
++    if (info == null) return
++    val context = LocalContext.current
++    AlertDialog(
++        onDismissRequest = onLater,
++        title = { Text("Naya update aa gaya hai") },
++        text = {
++            Text(
++                info.notes.ifBlank {
++                    "Naye version me fixes aur naye features hain. Update kar lo."
++                },
++            )
++        },
++        confirmButton = {
++            TextButton(
++                onClick = {
++                    // The site hands the new APK to the browser, which
++                    // downloads it; Android's installer takes it from there.
++                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
++                },
++            ) { Text("Update") }
++        },
++        dismissButton = {
++            TextButton(onClick = onLater) { Text("Baad mein") }
++        },
++    )
++}
 diff --git a/android-native/app/src/main/res/mipmap-hdpi/ic_launcher.png b/android-native/app/src/main/res/mipmap-hdpi/ic_launcher.png
 index 0cc33552427f21abb5881a3304cfa8a024df7ff3..2d5122bea6b172e5028423d0b9a74eeb2c946735 100644
 GIT binary patch
@@ -1123,7 +1277,7 @@ z<;T4*{nYrcgd|Ky_VLW%ES^|Dk{?=R1|=apTAH`&c(3VC{7!GZEmWi@7R3PiI>y@d
 In$Ge62TnR$B>(^b
 
 diff --git a/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt b/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
-index eeb98f4..3c41cb7 100644
+index eeb98f4bbb2697d2de50a88670b8a8a32dd083f4..3c41cb75f72db01689a52d12fab220de1f6524b0 100644
 --- a/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
 +++ b/android-native/app/src/native/java/app/concat/editor/engine/NativeEngineBridge.kt
 @@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
@@ -1829,7 +1983,7 @@ z#z@`O7?w;X$B5&Mfs64XGSa~GgF#m#Xb_+QK)0Yrswe=q8K6<@8op5=8w|`62<98t
 nT^Kj91-oZpRk8W{mE^wx=hNNK&%dz!00000NkvXXu0mjfRK5wh
 
 diff --git a/assets/windows/concat.iss b/assets/windows/concat.iss
-index 5457a3d..b2c6bd1 100644
+index 5457a3dbf807b27b8e06d72b8a5bf959b16c80f8..b2c6bd1a31c28e2873411b5f627fe1a4b6b3ca22 100644
 --- a/assets/windows/concat.iss
 +++ b/assets/windows/concat.iss
 @@ -32,23 +32,23 @@
@@ -1892,7 +2046,7 @@ index 5457a3d..b2c6bd1 100644
  
  [Code]
 diff --git a/assets/windows/concat.wxs b/assets/windows/concat.wxs
-index 302b215..b40b44e 100644
+index 302b2152aea3e181d2c67fc99cbf26d9e63f3f28..b40b44e2878e399f91223adb20984aab922c4fb5 100644
 --- a/assets/windows/concat.wxs
 +++ b/assets/windows/concat.wxs
 @@ -18,27 +18,27 @@
@@ -1952,7 +2106,7 @@ index 302b215..b40b44e 100644
                  Arguments="--software"
                  WorkingDirectory="INSTALLFOLDER"
 diff --git a/scripts/ci/smoke-android.sh b/scripts/ci/smoke-android.sh
-index f030c4d..4366618 100755
+index f030c4d35e928e1b5a2e619444db7162f6315962..4366618ddaf5783be035ea7330cd253a960d4b4b 100755
 --- a/scripts/ci/smoke-android.sh
 +++ b/scripts/ci/smoke-android.sh
 @@ -67,7 +67,7 @@ out=smoke-android
@@ -1965,16 +2119,27 @@ index f030c4d..4366618 100755
  wait_given=""
  
 diff --git a/src/Cargo.lock b/src/Cargo.lock
-index ea411b1..333596f 100644
+index ea411b1aad753bc292b32573e1a42ca14940535b..66cbc61a39df7f995263d651a2d1ab9fe4977ea7 100644
 --- a/src/Cargo.lock
 +++ b/src/Cargo.lock
-@@ -1187,6 +1187,17 @@ dependencies = [
+@@ -1152,8 +1152,9 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
++ "concat-agent",
+  "concat-api",
+  "concat-core",
+  "concat-doc",
+@@ -1187,9 +1188,20 @@ dependencies = [
   "winresource",
  ]
  
 +[[package]]
 +name = "concat-agent"
-+version = "0.2.13"
++version = "0.3.0"
 +dependencies = [
 + "concat-api",
 + "serde",
@@ -1985,16 +2150,198 @@ index ea411b1..333596f 100644
 +
  [[package]]
  name = "concat-api"
- version = "0.2.13"
-@@ -1374,6 +1385,7 @@ name = "concat-mobile"
- version = "0.2.13"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "base64 0.22.1",
+  "concat-core",
+@@ -1207,7 +1219,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-cli"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "clap",
+  "concat-api",
+@@ -1225,11 +1237,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-core"
+-version = "0.2.13"
++version = "0.3.0"
+ 
+ [[package]]
+ name = "concat-corpus"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "base64 0.22.1",
+  "concat-api",
+@@ -1246,7 +1258,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-doc"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "proptest",
+  "proptest-state-machine",
+@@ -1258,7 +1270,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-effects"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "naga",
+@@ -1270,7 +1282,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-export"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1286,7 +1298,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-host"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1320,7 +1332,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-import"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-doc",
+  "serde_json",
+@@ -1329,7 +1341,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-infer"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-vision",
+  "log",
+@@ -1338,7 +1350,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-log"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "log",
+  "windows-sys 0.61.2",
+@@ -1346,7 +1358,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-mcp"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-api",
+  "concat-doc",
+@@ -1357,7 +1369,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-media"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-stretch",
+@@ -1371,9 +1383,10 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-mobile"
+-version = "0.2.13"
++version = "0.3.0"
  dependencies = [
   "android_logger",
 + "concat-agent",
   "concat-api",
   "concat-core",
   "concat-doc",
-@@ -6915,6 +6927,8 @@ dependencies = [
+@@ -1396,7 +1409,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-render"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "ash",
+  "concat-core",
+@@ -1413,14 +1426,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-sched"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "log",
+ ]
+ 
+ [[package]]
+ name = "concat-server"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-api",
+  "getrandom 0.3.4",
+@@ -1431,7 +1444,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-speech"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-host",
+@@ -1452,14 +1465,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-stretch"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "cc",
+ ]
+ 
+ [[package]]
+ name = "concat-text"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "fontdb 0.23.0",
+  "memmap2",
+@@ -1474,7 +1487,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-vision"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1485,7 +1498,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-worker"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "log",
+@@ -6915,6 +6928,8 @@ dependencies = [
   "once_cell",
   "rustls",
   "rustls-pki-types",
@@ -2004,9 +2351,18 @@ index ea411b1..333596f 100644
   "url",
   "webpki-roots 0.26.11",
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index 9b21e42..d262a77 100644
+index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..880a2c4423f934e8e26b0175ba1047f71aca0a69 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
+@@ -3,7 +3,7 @@ resolver = "3"
+ members = ["crates/*"]
+ 
+ [workspace.package]
+-version = "0.2.13"
++version = "0.3.0"
+ edition = "2024"
+ rust-version = "1.95"
+ license = "AGPL-3.0-or-later"
 @@ -16,6 +16,7 @@ concat-render = { path = "crates/concat-render" }
  concat-export = { path = "crates/concat-export" }
  concat-host = { path = "crates/concat-host" }
@@ -2017,7 +2373,7 @@ index 9b21e42..d262a77 100644
  concat-speech = { path = "crates/concat-speech" }
 diff --git a/src/crates/concat-agent/Cargo.toml b/src/crates/concat-agent/Cargo.toml
 new file mode 100644
-index 0000000..1683312
+index 0000000000000000000000000000000000000000..16833123fa3fc05935cf92dad012f68627dcadc9
 --- /dev/null
 +++ b/src/crates/concat-agent/Cargo.toml
 @@ -0,0 +1,15 @@
@@ -2038,10 +2394,10 @@ index 0000000..1683312
 +ureq = { version = "2", features = ["socks-proxy", "json"] }
 diff --git a/src/crates/concat-agent/src/actions.rs b/src/crates/concat-agent/src/actions.rs
 new file mode 100644
-index 0000000..18d503f
+index 0000000000000000000000000000000000000000..25f57beeef512a3c92cda61fb949211fd09f80d2
 --- /dev/null
 +++ b/src/crates/concat-agent/src/actions.rs
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,197 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -2068,7 +2424,7 @@ index 0000000..18d503f
 +//! (find the sound, import it, lay it on a free lane).
 +
 +use serde::{Deserialize, Serialize};
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +/// One action the model asked for.
 +#[derive(Clone, Debug, Serialize, Deserialize)]
@@ -2146,7 +2502,13 @@ index 0000000..18d503f
 +#[derive(Clone, Debug, Serialize, Deserialize)]
 +pub struct Finish {
 +    /// The exported video's path.
++    #[serde(default)]
 +    pub export: String,
++    /// Set instead of `export` when the ask is one an editor cannot do
++    /// (a logo, an animation, footage it does not have): the run ends
++    /// here with the model's own plain-words reason for the user.
++    #[serde(default)]
++    pub give_up: Option<String>,
 +}
 +
 +/// What expansion needs to know: where things are.
@@ -2187,7 +2549,11 @@ index 0000000..18d503f
 +        // Our templates name their placeholder media "slot1", "slot2",
 +        // ... in the order the slots take clips, so the fills are
 +        // decided here and never by the model.
-+        Action::UseTemplate { template, name, clips } => {
++        Action::UseTemplate {
++            template,
++            name,
++            clips,
++        } => {
 +            let fills: Vec<Value> = clips
 +                .iter()
 +                .enumerate()
@@ -2231,21 +2597,36 @@ index 0000000..18d503f
 +}
 diff --git a/src/crates/concat-agent/src/gemini.rs b/src/crates/concat-agent/src/gemini.rs
 new file mode 100644
-index 0000000..8ec40e0
+index 0000000000000000000000000000000000000000..7c655817cb4be7e08e544fe065e72afcb0837f53
 --- /dev/null
 +++ b/src/crates/concat-agent/src/gemini.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,246 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
 +//! The Gemini Developer API client: one `generateContent` call, with the
-+//! user's own key. Free-tier models (gemini-3.8-flash and kin) need
-+//! nothing but the key; the request is text plus, when the agent looks at
-+//! its work, small frame images. Video files are never sent.
++//! user's own key. The free-tier models need nothing but the key; the
++//! request is text plus, when the agent looks at its work, small frame
++//! images. Video files are never sent.
++//!
++//! The key travels in the `x-goog-api-key` header, never in the URL, so
++//! no error, log line or screenshot can carry it. Errors are scrubbed
++//! before they leave here: what the UI shows never contains a URL, a key,
++//! or a status line.
 +
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +use crate::AgentError;
++
++/// The free-tier models a run tries, in order, after the user's own
++/// choice: on a missing model, a busy one or a network stall the next
++/// one is asked. The ids are the live ones from the Gemini API's model
++/// docs (ai.google.dev/gemini-api/docs/models), checked 2026-12-04.
++pub const DEFAULT_MODELS: [&str; 3] = [
++    "gemini-3.5-flash",
++    "gemini-3.1-flash-lite",
++    "gemini-3-flash-preview",
++];
 +
 +/// One turn of the conversation, ours or the model's.
 +#[derive(Clone, Debug)]
@@ -2271,33 +2652,40 @@ index 0000000..8ec40e0
 +    pub text: String,
 +}
 +
-+/// A client for one key and one model.
++/// A client for one key, trying its models in order.
 +pub struct Gemini {
 +    key: String,
-+    model: String,
++    /// The user's model first, then the defaults it is not already.
++    models: Vec<String>,
 +    agent: ureq::Agent,
 +}
 +
 +impl Gemini {
-+    /// A client for the free-tier `model` ("gemini-3.8-flash") with the
-+    /// user's own AI Studio key.
++    /// A client for the free-tier `model` with the user's own AI Studio
++    /// key. `model` is tried first; [`DEFAULT_MODELS`] follow.
 +    pub fn new(key: &str, model: &str) -> Gemini {
++        let mut models = vec![model.trim().to_string()];
++        for fallback in DEFAULT_MODELS {
++            if !models.iter().any(|m| m == fallback) {
++                models.push(fallback.to_string());
++            }
++        }
++        models.retain(|m| !m.is_empty());
 +        Gemini {
 +            key: key.to_string(),
-+            model: model.to_string(),
++            models,
 +            agent: ureq::AgentBuilder::new()
-+                .timeout(std::time::Duration::from_secs(120))
++                // Free-tier models think for minutes on a big edit; the
++                // phone's network adds its own. Five minutes overall.
++                .timeout(std::time::Duration::from_secs(300))
 +                .build(),
 +        }
 +    }
 +
 +    /// Asks the model, given the system instruction and the conversation
-+    /// so far. The system prompt is [`crate::prompt::SYSTEM`].
++    /// so far. The system prompt is [`crate::prompt::SYSTEM`]. Each
++    /// candidate model is tried in turn; the first answer wins.
 +    pub fn ask(&self, system: &str, turns: &[Turn]) -> Result<Reply, AgentError> {
-+        let url = format!(
-+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-+            self.model
-+        );
 +        let contents: Vec<Value> = turns
 +            .iter()
 +            .map(|t| {
@@ -2325,31 +2713,63 @@ index 0000000..8ec40e0
 +                "responseMimeType": "application/json",
 +            },
 +        });
-+        let reply = self
-+            .agent
-+            .post(&url)
-+            .query("key", &self.key)
-+            .send_json(body)
-+            .map_err(|e| AgentError::Model(describe(&e)))?;
-+        let body: Value = reply
-+            .into_json()
-+            .map_err(|e| AgentError::Model(format!("the reply did not read: {e}")))?;
-+        let text = body
-+            .pointer("/candidates/0/content/parts/0/text")
-+            .and_then(Value::as_str)
-+            .ok_or_else(|| AgentError::Model("the model replied with no text".into()))?;
-+        Ok(Reply { text: text.to_string() })
++
++        let mut refusals: Vec<String> = Vec::new();
++        for model in &self.models {
++            let url = format!(
++                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
++            );
++            match self
++                .agent
++                .post(&url)
++                .set("x-goog-api-key", &self.key)
++                .send_json(body.clone())
++            {
++                Ok(reply) => {
++                    let body: Value = reply
++                        .into_json()
++                        .map_err(|e| AgentError::Model(format!("the reply did not read: {e}")))?;
++                    let text = body
++                        .pointer("/candidates/0/content/parts/0/text")
++                        .and_then(Value::as_str)
++                        .ok_or_else(|| {
++                            AgentError::Model("the model replied with no text".into())
++                        })?;
++                    return Ok(Reply {
++                        text: text.to_string(),
++                    });
++                }
++                // The key or the request itself is wrong: another model
++                // answers the same way, so stop here.
++                Err(ureq::Error::Status(code, _)) if code == 400 || code == 401 || code == 403 => {
++                    return Err(AgentError::Model(
++                        "API key maani nahi gayi. Google AI Studio (aistudio.google.com) se nayi free key banake daal dein."
++                            .into(),
++                    ));
++                }
++                // A missing model, a full free-tier quota, or the network:
++                // the next model may still answer.
++                Err(error) => refusals.push(format!("{model}: {}", describe(&error))),
++            }
++        }
++        Err(AgentError::Model(format!(
++            "AI se baat nahi ho payi - internet slow hai ya aaj ki free limit khatam. Thodi der baad phir try karein. ({})",
++            refusals.join("; ")
++        )))
 +    }
 +}
 +
-+/// ureq's error in one sentence, without the key (it never leaves the URL).
++/// ureq's error in one short clause. The key and the URL never appear:
++/// ureq's own messages carry the request's URL, so they are not quoted.
 +fn describe(e: &ureq::Error) -> String {
 +    match e {
-+        ureq::Error::Status(400, _) => "the request was refused (400)".into(),
-+        ureq::Error::Status(403, _) => "the API key was refused (403)".into(),
-+        ureq::Error::Status(429, _) => "the free tier's limit for now (429)".into(),
-+        ureq::Error::Status(code, _) => format!("the API answered {code}"),
-+        ureq::Error::Transport(t) => format!("the network: {t}"),
++        ureq::Error::Status(404, _) => "model nahi mila (404)".into(),
++        ureq::Error::Status(429, _) => "free tier ki limit abhi full (429)".into(),
++        ureq::Error::Status(code, _) => format!("API ne jawab diya {code}"),
++        ureq::Error::Transport(t) => match t.kind() {
++            ureq::ErrorKind::Io => "net connection kata".into(),
++            _ => "net ka jawab time pe nahi aaya".into(),
++        },
 +    }
 +}
 +
@@ -2358,12 +2778,24 @@ index 0000000..8ec40e0
 +    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 +    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
 +    for chunk in bytes.chunks(3) {
-+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
++        let b = [
++            chunk[0],
++            *chunk.get(1).unwrap_or(&0),
++            *chunk.get(2).unwrap_or(&0),
++        ];
 +        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
 +        out.push(T[(n >> 18) as usize & 63] as char);
 +        out.push(T[(n >> 12) as usize & 63] as char);
-+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
++        out.push(if chunk.len() > 1 {
++            T[(n >> 6) as usize & 63] as char
++        } else {
++            '='
++        });
++        out.push(if chunk.len() > 2 {
++            T[n as usize & 63] as char
++        } else {
++            '='
++        });
 +    }
 +    out
 +}
@@ -2380,13 +2812,47 @@ index 0000000..8ec40e0
 +        assert_eq!(super::base64_encode(b"fooba"), "Zm9vYmE=");
 +        assert_eq!(super::base64_encode(b"foobar"), "Zm9vYmFy");
 +    }
++
++    #[test]
++    fn the_users_model_comes_first_then_the_defaults() {
++        let gemini = super::Gemini::new("k", "gemini-3.5-flash");
++        assert_eq!(
++            gemini.models,
++            vec![
++                "gemini-3.5-flash",
++                "gemini-3.1-flash-lite",
++                "gemini-3-flash-preview"
++            ]
++        );
++        let custom = super::Gemini::new("k", "my-model");
++        assert_eq!(custom.models[0], "my-model");
++        assert_eq!(custom.models.len(), super::DEFAULT_MODELS.len() + 1);
++    }
++
++    #[test]
++    fn errors_carry_no_key_and_no_url() {
++        // `describe` builds its clauses from fixed words and the status
++        // code alone, so nothing ureq puts in an error - the URL, and
++        // with it anything a URL could carry - can reach the screen.
++        for text in [
++            super::describe(&ureq::Error::Status(404, dummy_response())),
++            super::describe(&ureq::Error::Status(429, dummy_response())),
++        ] {
++            assert!(!text.contains("http"));
++            assert!(!text.contains("key="));
++        }
++    }
++
++    fn dummy_response() -> ureq::Response {
++        ureq::Response::new(404, "Not Found", "not here").unwrap()
++    }
 +}
 diff --git a/src/crates/concat-agent/src/lib.rs b/src/crates/concat-agent/src/lib.rs
 new file mode 100644
-index 0000000..c357b3d
+index 0000000000000000000000000000000000000000..b84589691765fee6862c4bcba20c9b4cdaa8bdfe
 --- /dev/null
 +++ b/src/crates/concat-agent/src/lib.rs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,124 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -2478,10 +2944,12 @@ index 0000000..c357b3d
 +}
 +
 +impl Agent {
-+    /// An agent talking to `model` (e.g. "gemini-3.8-flash") with the
++    /// An agent talking to `model` (e.g. "gemini-3.5-flash") with the
 +    /// user's own API key. The key is never stored by this crate.
 +    pub fn new(api_key: &str, model: &str) -> Agent {
-+        Agent { gemini: gemini::Gemini::new(api_key, model) }
++        Agent {
++            gemini: gemini::Gemini::new(api_key, model),
++        }
 +    }
 +
 +    /// Makes the video. Blocking; run it on a worker thread and forward
@@ -2511,7 +2979,7 @@ index 0000000..c357b3d
 +mod run;
 diff --git a/src/crates/concat-agent/src/prompt.rs b/src/crates/concat-agent/src/prompt.rs
 new file mode 100644
-index 0000000..7d6d75c
+index 0000000000000000000000000000000000000000..1024cc8149c55e023a5743a1c6b8927176e87add
 --- /dev/null
 +++ b/src/crates/concat-agent/src/prompt.rs
 @@ -0,0 +1,39 @@
@@ -2546,7 +3014,7 @@ index 0000000..7d6d75c
 +6. look at least twice (start and middle), fix what is off, then export.
 +
 +Rules:
-+- The user's clips are the ONLY footage. Never invent media.
++- The user's clips are the ONLY footage. Never invent media. You can cut, join, trim, add titles, captions and music to THEIR clips, and export. You cannot create a logo, an animation, new footage or any picture from nothing. When the ask is that kind of thing, say plainly in the user's language what you CAN do with their clips, then end with finish: {"give_up": "your one or two plain sentences"}. Never pretend such an edit happened.
 +- Match the user's language in "say" (Hindi/Hinglish in, Hinglish out).
 +- Prefer a template when one fits the prompt's shape (reel = vertical, vlog = wide); otherwise build directly as above.
 +- Keep the edit's length close to what the user asked for.
@@ -2556,10 +3024,10 @@ index 0000000..7d6d75c
 +"#;
 diff --git a/src/crates/concat-agent/src/run.rs b/src/crates/concat-agent/src/run.rs
 new file mode 100644
-index 0000000..a7bf1a3
+index 0000000000000000000000000000000000000000..c6c0e80295f9cb2785522a8aa128272ca8da90b5
 --- /dev/null
 +++ b/src/crates/concat-agent/src/run.rs
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,469 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -2569,7 +3037,7 @@ index 0000000..a7bf1a3
 +//! the two procedural actions (captions, music), guards the budgets, and
 +//! ends the run cleanly.
 +
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +use crate::actions::{self, Action, Context, Turn};
 +use crate::gemini::{Gemini, Part, Turn as Chat};
@@ -2634,6 +3102,13 @@ index 0000000..a7bf1a3
 +            on_event(AgentEvent::Step(turn.say.clone()));
 +        }
 +        if let Some(finish) = turn.finish {
++            if let Some(why) = finish.give_up {
++                // The ask is beyond an editor (a logo made from nothing,
++                // footage it does not have): say so in the model's own
++                // words and end the run, rather than pretend.
++                on_event(AgentEvent::Failed(why.clone()));
++                return Err(AgentError::Edit(why));
++            }
 +            let path = exported.unwrap_or(finish.export);
 +            on_event(AgentEvent::Done(path.clone()));
 +            return Ok(path);
@@ -2684,9 +3159,18 @@ index 0000000..a7bf1a3
 +    exported: &mut Option<String>,
 +) -> Result<Outcome, AgentError> {
 +    match action {
-+        Action::AddCaptions { clip_id, style, language } => {
-+            captions(ctx, clip_id, style.as_deref(), language.as_deref(), executor, on_event)
-+        }
++        Action::AddCaptions {
++            clip_id,
++            style,
++            language,
++        } => captions(
++            ctx,
++            clip_id,
++            style.as_deref(),
++            language.as_deref(),
++            executor,
++            on_event,
++        ),
 +        Action::AddMusic { sound } => music(ctx, sound, executor),
 +        Action::Export => {
 +            let request = actions::request(action, ctx).expect("export has a request");
@@ -2708,7 +3192,9 @@ index 0000000..a7bf1a3
 +                .get("png")
 +                .and_then(Value::as_str)
 +                .and_then(|b64| base64_decode(b64))
-+                .ok_or_else(|| AgentError::Edit(format!("the frame came back unreadable: {reply}")))?;
++                .ok_or_else(|| {
++                    AgentError::Edit(format!("the frame came back unreadable: {reply}"))
++                })?;
 +            on_event(AgentEvent::Looked(png.clone()));
 +            Ok(Outcome::Frame {
 +                note: "The frame, as the app composited it.".to_string(),
@@ -2737,7 +3223,10 @@ index 0000000..a7bf1a3
 +    let model = models
 +        .get("transcribers")
 +        .and_then(Value::as_array)
-+        .and_then(|all| all.iter().find(|m| m.get("downloaded").and_then(Value::as_bool) == Some(true)))
++        .and_then(|all| {
++            all.iter()
++                .find(|m| m.get("downloaded").and_then(Value::as_bool) == Some(true))
++        })
 +        .and_then(|m| m.get("id"))
 +        .and_then(Value::as_str)
 +        .map(str::to_string);
@@ -2761,8 +3250,14 @@ index 0000000..a7bf1a3
 +    if let Some(error) = started.get("error") {
 +        return Ok(Outcome::Text(format!("the hearing was refused: {error}")));
 +    }
-+    let Some(job) = started.get("job").and_then(Value::as_str).map(str::to_string) else {
-+        return Ok(Outcome::Text(format!("the hearing did not start: {started}")));
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Ok(Outcome::Text(format!(
++            "the hearing did not start: {started}"
++        )));
 +    };
 +    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(HEARING_WAIT);
 +    let segments = 'hearing: loop {
@@ -2801,9 +3296,7 @@ index 0000000..a7bf1a3
 +    if let Some(error) = placed.get("error") {
 +        return Ok(Outcome::Text(format!("the captions were refused: {error}")));
 +    }
-+    Ok(Outcome::Text(format!(
-+        "Captions placed on clip {clip_id}."
-+    )))
++    Ok(Outcome::Text(format!("Captions placed on clip {clip_id}.")))
 +}
 +
 +/// Lays a sound on a free lane: find its file, import it, place it.
@@ -2815,7 +3308,9 @@ index 0000000..a7bf1a3
 +        "file": file,
 +    }));
 +    let Some(id) = imported.get("created_id").and_then(Value::as_str) else {
-+        return Ok(Outcome::Text(format!("the sound did not import: {imported}")));
++        return Ok(Outcome::Text(format!(
++            "the sound did not import: {imported}"
++        )));
 +    };
 +    let laid = executor.call(json!({
 +        "method": "edit.apply",
@@ -2848,7 +3343,11 @@ index 0000000..a7bf1a3
 +    if let Ok(entries) = std::fs::read_dir(dir) {
 +        for entry in entries.flatten() {
 +            let name = entry.file_name().to_string_lossy().to_string();
-+            let Some(stem) = entry.path().file_stem().map(|s| s.to_string_lossy().to_string()) else {
++            let Some(stem) = entry
++                .path()
++                .file_stem()
++                .map(|s| s.to_string_lossy().to_string())
++            else {
 +                continue;
 +            };
 +            names.push(stem.clone());
@@ -2860,7 +3359,11 @@ index 0000000..a7bf1a3
 +    found.ok_or_else(|| {
 +        AgentError::Edit(format!(
 +            "no sound named {sound}; the library has: {}",
-+            if names.is_empty() { "(nothing)".to_string() } else { names.join(", ") }
++            if names.is_empty() {
++                "(nothing)".to_string()
++            } else {
++                names.join(", ")
++            }
 +        ))
 +    })
 +}
@@ -2872,13 +3375,22 @@ index 0000000..a7bf1a3
 +    executor: &mut dyn Executor,
 +    on_event: &mut dyn FnMut(AgentEvent),
 +) -> Result<String, AgentError> {
-+    let Some(job) = started.get("job").and_then(Value::as_str).map(str::to_string) else {
-+        return Err(AgentError::Edit(format!("the export did not start: {started}")));
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Err(AgentError::Edit(format!(
++            "the export did not start: {started}"
++        )));
 +    };
 +    loop {
 +        std::thread::sleep(std::time::Duration::from_secs(2));
 +        let status = executor.call(json!({"method": "export.status", "job": job}));
-+        let state = status.get("state").and_then(Value::as_str).unwrap_or("running");
++        let state = status
++            .get("state")
++            .and_then(Value::as_str)
++            .unwrap_or("running");
 +        if let Some(fraction) = status.get("fraction").and_then(Value::as_f64) {
 +            on_event(AgentEvent::Exporting(fraction as f32));
 +        }
@@ -2986,7 +3498,7 @@ index 0000000..a7bf1a3
 +    }
 +}
 diff --git a/src/crates/concat-mobile/Cargo.toml b/src/crates/concat-mobile/Cargo.toml
-index 3033a0d..cd8b4ed 100644
+index 3033a0d007bf8eb6bf2ca69334ca203a6f6e3c41..cd8b4ed4f79f8ac49112da7e7d9016d1023bab7a 100644
 --- a/src/crates/concat-mobile/Cargo.toml
 +++ b/src/crates/concat-mobile/Cargo.toml
 @@ -15,6 +15,7 @@ crate-type = ["cdylib"]
@@ -2999,7 +3511,7 @@ index 3033a0d..cd8b4ed 100644
  concat-doc.workspace = true
 diff --git a/src/crates/concat-mobile/src/ai.rs b/src/crates/concat-mobile/src/ai.rs
 new file mode 100644
-index 0000000..668f5c1
+index 0000000000000000000000000000000000000000..668f5c137f2b6962271c43a288d22f70ccf2d295
 --- /dev/null
 +++ b/src/crates/concat-mobile/src/ai.rs
 @@ -0,0 +1,221 @@
@@ -3225,7 +3737,7 @@ index 0000000..668f5c1
 +    format!("{secs}")
 +}
 diff --git a/src/crates/concat-mobile/src/lib.rs b/src/crates/concat-mobile/src/lib.rs
-index f59d9d4..a2b52a2 100644
+index f59d9d425abc0cbd62e69e95a853accc523186b6..a2b52a28dc91af3085ddbedddc9c8a9736e1557e 100644
 --- a/src/crates/concat-mobile/src/lib.rs
 +++ b/src/crates/concat-mobile/src/lib.rs
 @@ -25,12 +25,14 @@ use concat_doc::{Rate, TickDur};
