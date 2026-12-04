@@ -42,6 +42,24 @@ index 8c6279c76ebd0d30c26fd400b10f7e0fcaeba757..e22c4683d343b7cebd4f0b226392f86b
          android:icon="@mipmap/ic_launcher"
          android:localeConfig="@xml/locales_config"
          android:theme="@android:style/Theme.Material.NoActionBar">
+diff --git a/android-native/app/src/main/assets/font-licenses/LICENSE-BricolageGrotesque.txt b/android-native/app/src/main/assets/font-licenses/LICENSE-BricolageGrotesque.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8fd50bf2cc91cff816030bdb6112677a3475a233
+--- /dev/null
++++ b/android-native/app/src/main/assets/font-licenses/LICENSE-BricolageGrotesque.txt
+@@ -0,0 +1,3 @@
++Bricolage Grotesque is licensed under the SIL Open Font License, Version 1.1.
++Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
++Full license text: https://openfontlicense.org/open-font-license-official-text/
+diff --git a/android-native/app/src/main/assets/font-licenses/LICENSE-InstrumentSans.txt b/android-native/app/src/main/assets/font-licenses/LICENSE-InstrumentSans.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..d89d47a5cca8f8bdeaf7df6b460bdfbd388859e2
+--- /dev/null
++++ b/android-native/app/src/main/assets/font-licenses/LICENSE-InstrumentSans.txt
+@@ -0,0 +1,3 @@
++Instrument Sans is licensed under the SIL Open Font License, Version 1.1.
++Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
++Full license text: https://openfontlicense.org/open-font-license-official-text/
 diff --git a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt b/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
 index 9d6c2fdc47ec40041d6054243407a29fdf63bad9..2fe7aa7bbfe5b4313ff36db4e78bb2e52320b03c 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ConcatApplication.kt
@@ -758,24 +776,6 @@ index 0000000000000000000000000000000000000000..e162c6aa7ae0148f8572d358a488a238
 +        },
 +    )
 +}
-diff --git a/android-native/app/src/main/res/font/LICENSE-BricolageGrotesque.txt b/android-native/app/src/main/res/font/LICENSE-BricolageGrotesque.txt
-new file mode 100644
-index 0000000000000000000000000000000000000000..8fd50bf2cc91cff816030bdb6112677a3475a233
---- /dev/null
-+++ b/android-native/app/src/main/res/font/LICENSE-BricolageGrotesque.txt
-@@ -0,0 +1,3 @@
-+Bricolage Grotesque is licensed under the SIL Open Font License, Version 1.1.
-+Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
-+Full license text: https://openfontlicense.org/open-font-license-official-text/
-diff --git a/android-native/app/src/main/res/font/LICENSE-InstrumentSans.txt b/android-native/app/src/main/res/font/LICENSE-InstrumentSans.txt
-new file mode 100644
-index 0000000000000000000000000000000000000000..d89d47a5cca8f8bdeaf7df6b460bdfbd388859e2
---- /dev/null
-+++ b/android-native/app/src/main/res/font/LICENSE-InstrumentSans.txt
-@@ -0,0 +1,3 @@
-+Instrument Sans is licensed under the SIL Open Font License, Version 1.1.
-+Copyright 2022 The Instrument Sans Project Authors (https://github.com/Instrument/instrument-sans)
-+Full license text: https://openfontlicense.org/open-font-license-official-text/
 diff --git a/android-native/app/src/main/res/font/bricolage_bold.ttf b/android-native/app/src/main/res/font/bricolage_bold.ttf
 new file mode 100644
 index 0000000000000000000000000000000000000000..ea2465b48adfcdd6ae84276f10f7938a6c8e6b8b
