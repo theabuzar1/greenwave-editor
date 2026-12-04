@@ -1,3 +1,16 @@
+diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
+index e22c4683d343b7cebd4f0b226392f86ba5518f73..062df2a2a97db0bbb50f62fec010473424113235 100644
+--- a/android-native/app/src/main/AndroidManifest.xml
++++ b/android-native/app/src/main/AndroidManifest.xml
+@@ -9,7 +9,7 @@
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+-    <!-- Publishing to Movies/Concat before scoped storage. -->
++    <!-- Publishing to Movies/GreenWave before scoped storage. -->
+     <uses-permission
+         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+         android:maxSdkVersion="28" />
 diff --git a/android-native/app/src/main/java/app/concat/editor/Backup.kt b/android-native/app/src/main/java/app/concat/editor/Backup.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e2ffd8683e8627d402d3366b84808224b9f65dba
@@ -170,6 +183,28 @@ index 0199f0857fd05e365129ec30db5965e033dcfdf2..a0c1835e0b0d676c1e9dc540eb5d0952
                      )
                  }.sortedBy { it.start },
                  createdId = json.optString("createdId").ifEmpty { null },
+diff --git a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
+index d5f893b6cd8275ddc9d24205e0116f422bcad8a0..e10ed0ba0cab192371c2da6b335b2b5aa858a50f 100644
+--- a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
++++ b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
+@@ -63,7 +63,7 @@ sealed interface ExportState {
+ /**
+  * The one export a process runs, as the sheet and the foreground service
+  * both see it: `export.run`, then the job's events, then the file
+- * published to Movies/Concat. Lives in the application, so it outlives
++ * published to Movies/GreenWave. Lives in the application, so it outlives
+  * the editor screen and the activity.
+  */
+ class ExportManager(private val context: Context, private val api: ConcatApi, private val scope: CoroutineScope) {
+@@ -164,7 +164,7 @@ class ExportManager(private val context: Context, private val api: ConcatApi, pr
+         }
+     }
+ 
+-    /** Copies the file into Movies/Concat, where the gallery finds it. */
++    /** Copies the file into Movies/GreenWave, where the gallery finds it. */
+     private fun publish(file: File, title: String): Uri {
+         val resolver = context.contentResolver
+         val values = ContentValues().apply {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
 index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd1437aadf 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
@@ -439,3 +474,354 @@ index 8488a08f8191e1701e6645552bc3f5967988cd25..c425cfee9dcb440b5f8d04f377c7c744
      /// The template library.
      #[serde(rename = "template.list")]
      TemplateList,
+diff --git a/src/crates/concat/locales/ar.json b/src/crates/concat/locales/ar.json
+index 27ee94b3f7291049c904023e82037ad4ed0fa05a..3852736438830b2e2f4d821bcfa12a1f8023594f 100644
+--- a/src/crates/concat/locales/ar.json
++++ b/src/crates/concat/locales/ar.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "الجودة",
+   "phoneExport.recommended": "موصى به",
+   "phoneExport.savedInAppOnly": "حُفظ في التطبيق فقط: {0}",
+-  "phoneExport.savedToMovies": "حُفظ في Movies/Concat",
++  "phoneExport.savedToMovies": "حُفظ في Movies/GreenWave",
+   "phoneExport.shareVideo": "مشاركة الفيديو",
+   "phoneExport.smaller": "ملف أصغر",
+   "phoneJobs.didNotWork": "لم ينجح الأمر.",
+diff --git a/src/crates/concat/locales/az.json b/src/crates/concat/locales/az.json
+index 0a4dd9844414bf982a4c02be450c306b7d622dff..36b3fe70181709376fe76850f4a337062a2e735f 100644
+--- a/src/crates/concat/locales/az.json
++++ b/src/crates/concat/locales/az.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Keyfiyyət",
+   "phoneExport.recommended": "Tövsiyə olunan",
+   "phoneExport.savedInAppOnly": "Yalnız tətbiqdə saxlanıldı: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat qovluğunda saxlanıldı",
++  "phoneExport.savedToMovies": "Movies/GreenWave qovluğunda saxlanıldı",
+   "phoneExport.shareVideo": "Videonu paylaş",
+   "phoneExport.smaller": "Daha kiçik fayl",
+   "phoneJobs.didNotWork": "Alınmadı.",
+diff --git a/src/crates/concat/locales/bn.json b/src/crates/concat/locales/bn.json
+index 2f50fb770c2e42ace45a04c5d3fd64d490030a39..7f2ed04f9b4d190410ff27d2a1fd67440384ffed 100644
+--- a/src/crates/concat/locales/bn.json
++++ b/src/crates/concat/locales/bn.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "গুণমান",
+   "phoneExport.recommended": "প্রস্তাবিত",
+   "phoneExport.savedInAppOnly": "শুধু অ্যাপে সংরক্ষিত: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat-এ সংরক্ষিত",
++  "phoneExport.savedToMovies": "Movies/GreenWave-এ সংরক্ষিত",
+   "phoneExport.shareVideo": "ভিডিও শেয়ার করুন",
+   "phoneExport.smaller": "ছোট ফাইল",
+   "phoneJobs.didNotWork": "কাজ হয়নি।",
+diff --git a/src/crates/concat/locales/de.json b/src/crates/concat/locales/de.json
+index 2e81438a8a6da6cafdde15e25b996347f6c30a63..949761c631b84e2cae4591debcc63ea2c9896821 100644
+--- a/src/crates/concat/locales/de.json
++++ b/src/crates/concat/locales/de.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Qualität",
+   "phoneExport.recommended": "Empfohlen",
+   "phoneExport.savedInAppOnly": "Nur in der App gespeichert: {0}",
+-  "phoneExport.savedToMovies": "In Movies/Concat gespeichert",
++  "phoneExport.savedToMovies": "In Movies/GreenWave gespeichert",
+   "phoneExport.shareVideo": "Video teilen",
+   "phoneExport.smaller": "Kleinere Datei",
+   "phoneJobs.didNotWork": "Es hat nicht funktioniert.",
+diff --git a/src/crates/concat/locales/en.json b/src/crates/concat/locales/en.json
+index d032feb16989aea1d3d18fa7b8e2869d2ada9d4f..cf6d3bc53bd1371380316f24174ab04f30bf5cd7 100644
+--- a/src/crates/concat/locales/en.json
++++ b/src/crates/concat/locales/en.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Quality",
+   "phoneExport.recommended": "Recommended",
+   "phoneExport.savedInAppOnly": "Saved in the app only: {0}",
+-  "phoneExport.savedToMovies": "Saved to Movies/Concat",
++  "phoneExport.savedToMovies": "Saved to Movies/GreenWave",
+   "phoneExport.shareVideo": "Share video",
+   "phoneExport.smaller": "Smaller file",
+   "phoneJobs.didNotWork": "It did not work.",
+diff --git a/src/crates/concat/locales/es.json b/src/crates/concat/locales/es.json
+index 3eea68f16513aa23e79a7f1c2208c7c4b751a2e2..0c624aa7a7e4702e8041a59b8c59fb78e7d09dba 100644
+--- a/src/crates/concat/locales/es.json
++++ b/src/crates/concat/locales/es.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Calidad",
+   "phoneExport.recommended": "Recomendada",
+   "phoneExport.savedInAppOnly": "Guardado solo en la app: {0}",
+-  "phoneExport.savedToMovies": "Guardado en Movies/Concat",
++  "phoneExport.savedToMovies": "Guardado en Movies/GreenWave",
+   "phoneExport.shareVideo": "Compartir vídeo",
+   "phoneExport.smaller": "Archivo más pequeño",
+   "phoneJobs.didNotWork": "No funcionó.",
+diff --git a/src/crates/concat/locales/fa.json b/src/crates/concat/locales/fa.json
+index e29f417e49dfacc40fafce645d11e48dce486692..273ff333bb4652dda67a96630abc3bff9dd5e74e 100644
+--- a/src/crates/concat/locales/fa.json
++++ b/src/crates/concat/locales/fa.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "کیفیت",
+   "phoneExport.recommended": "پیشنهادی",
+   "phoneExport.savedInAppOnly": "فقط در برنامه ذخیره شد: {0}",
+-  "phoneExport.savedToMovies": "در Movies/Concat ذخیره شد",
++  "phoneExport.savedToMovies": "در Movies/GreenWave ذخیره شد",
+   "phoneExport.shareVideo": "اشتراک‌گذاری ویدیو",
+   "phoneExport.smaller": "فایل کوچک‌تر",
+   "phoneJobs.didNotWork": "انجام نشد.",
+diff --git a/src/crates/concat/locales/fr.json b/src/crates/concat/locales/fr.json
+index ad78dc66f69d50eccc17dab12a0ac710235cd637..1aa1abe79c8f95db461e2f7b79992ff4d83c9251 100644
+--- a/src/crates/concat/locales/fr.json
++++ b/src/crates/concat/locales/fr.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Qualité",
+   "phoneExport.recommended": "Recommandée",
+   "phoneExport.savedInAppOnly": "Enregistré uniquement dans l'app : {0}",
+-  "phoneExport.savedToMovies": "Enregistré dans Movies/Concat",
++  "phoneExport.savedToMovies": "Enregistré dans Movies/GreenWave",
+   "phoneExport.shareVideo": "Partager la vidéo",
+   "phoneExport.smaller": "Fichier plus léger",
+   "phoneJobs.didNotWork": "Ça n'a pas fonctionné.",
+diff --git a/src/crates/concat/locales/he.json b/src/crates/concat/locales/he.json
+index 28455c2f3e686e82f9e122405b1770aa14eb369c..a10484a068ed78b75add2f0bbcbb65ee93d2cf71 100644
+--- a/src/crates/concat/locales/he.json
++++ b/src/crates/concat/locales/he.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "איכות",
+   "phoneExport.recommended": "מומלץ",
+   "phoneExport.savedInAppOnly": "נשמר באפליקציה בלבד: {0}",
+-  "phoneExport.savedToMovies": "נשמר ב-Movies/Concat",
++  "phoneExport.savedToMovies": "נשמר ב-Movies/GreenWave",
+   "phoneExport.shareVideo": "שיתוף הווידאו",
+   "phoneExport.smaller": "קובץ קטן יותר",
+   "phoneJobs.didNotWork": "זה לא הצליח.",
+diff --git a/src/crates/concat/locales/hi.json b/src/crates/concat/locales/hi.json
+index 1a64b6910afa98b9ad0ab775c7d1a68c2af26ba9..6c286c6571e92e3b75e7313e19b7f214850b690a 100644
+--- a/src/crates/concat/locales/hi.json
++++ b/src/crates/concat/locales/hi.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "गुणवत्ता",
+   "phoneExport.recommended": "अनुशंसित",
+   "phoneExport.savedInAppOnly": "केवल ऐप में सहेजा गया: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat में सहेजा गया",
++  "phoneExport.savedToMovies": "Movies/GreenWave में सहेजा गया",
+   "phoneExport.shareVideo": "वीडियो शेयर करें",
+   "phoneExport.smaller": "छोटी फ़ाइल",
+   "phoneJobs.didNotWork": "यह नहीं हो सका।",
+diff --git a/src/crates/concat/locales/hr.json b/src/crates/concat/locales/hr.json
+index 1b0c715f194ac50ab45d3a8059e4f81e3227b04f..76f95f457973b21376aeb7f2448e7182fac43d82 100644
+--- a/src/crates/concat/locales/hr.json
++++ b/src/crates/concat/locales/hr.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Kvaliteta",
+   "phoneExport.recommended": "Preporučeno",
+   "phoneExport.savedInAppOnly": "Spremljeno samo u aplikaciji: {0}",
+-  "phoneExport.savedToMovies": "Spremljeno u Movies/Concat",
++  "phoneExport.savedToMovies": "Spremljeno u Movies/GreenWave",
+   "phoneExport.shareVideo": "Podijeli videozapis",
+   "phoneExport.smaller": "Manja datoteka",
+   "phoneJobs.didNotWork": "Nije uspjelo.",
+diff --git a/src/crates/concat/locales/hu.json b/src/crates/concat/locales/hu.json
+index 3f29cb187ce0a2d4ac56c7900fffab6b1b1c6d27..782124751d14d5d5ad70490bdcdbc5f7b0755feb 100644
+--- a/src/crates/concat/locales/hu.json
++++ b/src/crates/concat/locales/hu.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Minőség",
+   "phoneExport.recommended": "Ajánlott",
+   "phoneExport.savedInAppOnly": "Csak az alkalmazásban mentve: {0}",
+-  "phoneExport.savedToMovies": "Mentve a Movies/Concat mappába",
++  "phoneExport.savedToMovies": "Mentve a Movies/GreenWave mappába",
+   "phoneExport.shareVideo": "Videó megosztása",
+   "phoneExport.smaller": "Kisebb fájl",
+   "phoneJobs.didNotWork": "Nem sikerült.",
+diff --git a/src/crates/concat/locales/id.json b/src/crates/concat/locales/id.json
+index 3886b01013a5d7d1bea6fbc861a2ad57d18a5db1..3e5ce371be0eee1a118a04f11fa3166e3b9d4d1b 100644
+--- a/src/crates/concat/locales/id.json
++++ b/src/crates/concat/locales/id.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Kualitas",
+   "phoneExport.recommended": "Disarankan",
+   "phoneExport.savedInAppOnly": "Hanya disimpan di aplikasi: {0}",
+-  "phoneExport.savedToMovies": "Disimpan ke Movies/Concat",
++  "phoneExport.savedToMovies": "Disimpan ke Movies/GreenWave",
+   "phoneExport.shareVideo": "Bagikan video",
+   "phoneExport.smaller": "File lebih kecil",
+   "phoneJobs.didNotWork": "Tidak berhasil.",
+diff --git a/src/crates/concat/locales/it.json b/src/crates/concat/locales/it.json
+index 7f9bce854c059a2126cf831a2cc664a1ef03a61a..851e2c1798c37bffeaba0d23ff6aef43b0667d89 100644
+--- a/src/crates/concat/locales/it.json
++++ b/src/crates/concat/locales/it.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Qualità",
+   "phoneExport.recommended": "Consigliata",
+   "phoneExport.savedInAppOnly": "Salvato solo nell'app: {0}",
+-  "phoneExport.savedToMovies": "Salvato in Movies/Concat",
++  "phoneExport.savedToMovies": "Salvato in Movies/GreenWave",
+   "phoneExport.shareVideo": "Condividi video",
+   "phoneExport.smaller": "File più piccolo",
+   "phoneJobs.didNotWork": "Non ha funzionato.",
+diff --git a/src/crates/concat/locales/ja.json b/src/crates/concat/locales/ja.json
+index 719b1ec8fb54cc8ad841794decd0523c30cca362..bb99985c0c9427b6da70f6171937e63ea5f6e146 100644
+--- a/src/crates/concat/locales/ja.json
++++ b/src/crates/concat/locales/ja.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "画質",
+   "phoneExport.recommended": "おすすめ",
+   "phoneExport.savedInAppOnly": "アプリ内にのみ保存しました: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat に保存しました",
++  "phoneExport.savedToMovies": "Movies/GreenWave に保存しました",
+   "phoneExport.shareVideo": "動画を共有",
+   "phoneExport.smaller": "ファイルを小さく",
+   "phoneJobs.didNotWork": "うまくいきませんでした。",
+diff --git a/src/crates/concat/locales/ko.json b/src/crates/concat/locales/ko.json
+index d12e9ce6cfb076f3840bc0c5c8be7828be1e6bf1..4a9508acdf4e371360df9e140b8d7f102ba866fa 100644
+--- a/src/crates/concat/locales/ko.json
++++ b/src/crates/concat/locales/ko.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "화질",
+   "phoneExport.recommended": "권장",
+   "phoneExport.savedInAppOnly": "앱 안에만 저장됨: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat에 저장됨",
++  "phoneExport.savedToMovies": "Movies/GreenWave에 저장됨",
+   "phoneExport.shareVideo": "영상 공유",
+   "phoneExport.smaller": "더 작은 파일",
+   "phoneJobs.didNotWork": "작업을 완료하지 못했습니다.",
+diff --git a/src/crates/concat/locales/nl.json b/src/crates/concat/locales/nl.json
+index 9738ba156849ee5a9d6be40f744c71142d60d214..d3c89c787cc25e3cc4b30c1604a305d11c077615 100644
+--- a/src/crates/concat/locales/nl.json
++++ b/src/crates/concat/locales/nl.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Kwaliteit",
+   "phoneExport.recommended": "Aanbevolen",
+   "phoneExport.savedInAppOnly": "Alleen in de app opgeslagen: {0}",
+-  "phoneExport.savedToMovies": "Opgeslagen in Movies/Concat",
++  "phoneExport.savedToMovies": "Opgeslagen in Movies/GreenWave",
+   "phoneExport.shareVideo": "Video delen",
+   "phoneExport.smaller": "Kleiner bestand",
+   "phoneJobs.didNotWork": "Het werkte niet.",
+diff --git a/src/crates/concat/locales/pl.json b/src/crates/concat/locales/pl.json
+index 457fe191e10fe08349b637720d683d481703a13e..e59a34be080465273e0fac83e3bed7177f94d083 100644
+--- a/src/crates/concat/locales/pl.json
++++ b/src/crates/concat/locales/pl.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Jakość",
+   "phoneExport.recommended": "Zalecana",
+   "phoneExport.savedInAppOnly": "Zapisano tylko w aplikacji: {0}",
+-  "phoneExport.savedToMovies": "Zapisano w Movies/Concat",
++  "phoneExport.savedToMovies": "Zapisano w Movies/GreenWave",
+   "phoneExport.shareVideo": "Udostępnij wideo",
+   "phoneExport.smaller": "Mniejszy plik",
+   "phoneJobs.didNotWork": "Nie udało się.",
+diff --git a/src/crates/concat/locales/pt-BR.json b/src/crates/concat/locales/pt-BR.json
+index d84d1665d5e07c5354bdd49fed45bb09fe6ce1a0..fe08aeb3b7efa2bf7a9e9667ce0da1081a9ddc76 100644
+--- a/src/crates/concat/locales/pt-BR.json
++++ b/src/crates/concat/locales/pt-BR.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Qualidade",
+   "phoneExport.recommended": "Recomendada",
+   "phoneExport.savedInAppOnly": "Salvo apenas no app: {0}",
+-  "phoneExport.savedToMovies": "Salvo em Movies/Concat",
++  "phoneExport.savedToMovies": "Salvo em Movies/GreenWave",
+   "phoneExport.shareVideo": "Compartilhar vídeo",
+   "phoneExport.smaller": "Arquivo menor",
+   "phoneJobs.didNotWork": "Não funcionou.",
+diff --git a/src/crates/concat/locales/ru.json b/src/crates/concat/locales/ru.json
+index c2a2bb33505100bffadda05c0919328b0b18964b..6318f1bff57bef22507e6af941e97929897f6ce3 100644
+--- a/src/crates/concat/locales/ru.json
++++ b/src/crates/concat/locales/ru.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Качество",
+   "phoneExport.recommended": "Рекомендуемое",
+   "phoneExport.savedInAppOnly": "Сохранено только в приложении: {0}",
+-  "phoneExport.savedToMovies": "Сохранено в Movies/Concat",
++  "phoneExport.savedToMovies": "Сохранено в Movies/GreenWave",
+   "phoneExport.shareVideo": "Поделиться видео",
+   "phoneExport.smaller": "Файл поменьше",
+   "phoneJobs.didNotWork": "Не получилось.",
+diff --git a/src/crates/concat/locales/th.json b/src/crates/concat/locales/th.json
+index 129e3cd0b5623e4ef60549f63a178603c70796fd..f38018592f4d3abcd9f30b230af97ee8950c6a36 100644
+--- a/src/crates/concat/locales/th.json
++++ b/src/crates/concat/locales/th.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "คุณภาพ",
+   "phoneExport.recommended": "แนะนำ",
+   "phoneExport.savedInAppOnly": "บันทึกในแอปเท่านั้น: {0}",
+-  "phoneExport.savedToMovies": "บันทึกไว้ที่ Movies/Concat",
++  "phoneExport.savedToMovies": "บันทึกไว้ที่ Movies/GreenWave",
+   "phoneExport.shareVideo": "แชร์วิดีโอ",
+   "phoneExport.smaller": "ไฟล์เล็กลง",
+   "phoneJobs.didNotWork": "ไม่สำเร็จ",
+diff --git a/src/crates/concat/locales/tr.json b/src/crates/concat/locales/tr.json
+index 83b5ec73073dc38967f5889595e33bc955590cd0..eeca8873244d2f283d3ee415be86b0a2b03389dc 100644
+--- a/src/crates/concat/locales/tr.json
++++ b/src/crates/concat/locales/tr.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Kalite",
+   "phoneExport.recommended": "Önerilen",
+   "phoneExport.savedInAppOnly": "Yalnızca uygulamaya kaydedildi: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat'a kaydedildi",
++  "phoneExport.savedToMovies": "Movies/GreenWave'a kaydedildi",
+   "phoneExport.shareVideo": "Videoyu paylaş",
+   "phoneExport.smaller": "Daha küçük dosya",
+   "phoneJobs.didNotWork": "Çalışmadı.",
+diff --git a/src/crates/concat/locales/uk.json b/src/crates/concat/locales/uk.json
+index f8728671671721b272b78e7926d0e5bb502c283c..6fdc7d9b5139baab630029dd67c3cf3e42c50373 100644
+--- a/src/crates/concat/locales/uk.json
++++ b/src/crates/concat/locales/uk.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Якість",
+   "phoneExport.recommended": "Рекомендована",
+   "phoneExport.savedInAppOnly": "Збережено лише в застосунку: {0}",
+-  "phoneExport.savedToMovies": "Збережено в Movies/Concat",
++  "phoneExport.savedToMovies": "Збережено в Movies/GreenWave",
+   "phoneExport.shareVideo": "Поділитися відео",
+   "phoneExport.smaller": "Менший файл",
+   "phoneJobs.didNotWork": "Не вийшло.",
+diff --git a/src/crates/concat/locales/ur.json b/src/crates/concat/locales/ur.json
+index c5eec18521dbfa46008303a55c2c135642218b46..3e433b7278e5fa9ee78a69bd6e8c9252ad618d42 100644
+--- a/src/crates/concat/locales/ur.json
++++ b/src/crates/concat/locales/ur.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "معیار",
+   "phoneExport.recommended": "تجویز کردہ",
+   "phoneExport.savedInAppOnly": "صرف ایپ میں محفوظ ہوا: {0}",
+-  "phoneExport.savedToMovies": "Movies/Concat میں محفوظ ہوا",
++  "phoneExport.savedToMovies": "Movies/GreenWave میں محفوظ ہوا",
+   "phoneExport.shareVideo": "ویڈیو شیئر کریں",
+   "phoneExport.smaller": "چھوٹی فائل",
+   "phoneJobs.didNotWork": "کام نہیں ہوا۔",
+diff --git a/src/crates/concat/locales/vi.json b/src/crates/concat/locales/vi.json
+index 14b0a22cd8ca36af0b53ee218e902ea76e6fb517..98eba828a27d7460c46c1dd0c2f94b2fcc171b85 100644
+--- a/src/crates/concat/locales/vi.json
++++ b/src/crates/concat/locales/vi.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "Chất lượng",
+   "phoneExport.recommended": "Khuyên dùng",
+   "phoneExport.savedInAppOnly": "Chỉ lưu trong ứng dụng: {0}",
+-  "phoneExport.savedToMovies": "Đã lưu vào Movies/Concat",
++  "phoneExport.savedToMovies": "Đã lưu vào Movies/GreenWave",
+   "phoneExport.shareVideo": "Chia sẻ video",
+   "phoneExport.smaller": "Tệp nhỏ hơn",
+   "phoneJobs.didNotWork": "Không thực hiện được.",
+diff --git a/src/crates/concat/locales/zh-Hans.json b/src/crates/concat/locales/zh-Hans.json
+index 4809e13367db72e7abb8c03d368b8b6f6a9605fa..2e3bd94049472229c2ef2b291bc2ab91f8b7c564 100644
+--- a/src/crates/concat/locales/zh-Hans.json
++++ b/src/crates/concat/locales/zh-Hans.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "画质",
+   "phoneExport.recommended": "推荐",
+   "phoneExport.savedInAppOnly": "仅保存在应用内：{0}",
+-  "phoneExport.savedToMovies": "已保存到 Movies/Concat",
++  "phoneExport.savedToMovies": "已保存到 Movies/GreenWave",
+   "phoneExport.shareVideo": "分享视频",
+   "phoneExport.smaller": "文件更小",
+   "phoneJobs.didNotWork": "未能完成。",
+diff --git a/src/crates/concat/locales/zh-TW.json b/src/crates/concat/locales/zh-TW.json
+index 2bb5654bc9e0d9d681a631741eb7744f5e65183e..d213f0c488049fe7613382b7ccc147687244fcd7 100644
+--- a/src/crates/concat/locales/zh-TW.json
++++ b/src/crates/concat/locales/zh-TW.json
+@@ -561,7 +561,7 @@
+   "phoneExport.quality": "畫質",
+   "phoneExport.recommended": "建議",
+   "phoneExport.savedInAppOnly": "僅儲存在 App 內：{0}",
+-  "phoneExport.savedToMovies": "已儲存至 Movies/Concat",
++  "phoneExport.savedToMovies": "已儲存至 Movies/GreenWave",
+   "phoneExport.shareVideo": "分享影片",
+   "phoneExport.smaller": "檔案較小",
+   "phoneJobs.didNotWork": "未能完成。",

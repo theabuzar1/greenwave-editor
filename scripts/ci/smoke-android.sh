@@ -398,12 +398,15 @@ if [ -n "$export_clip" ]; then
     adb shell "rm -f /sdcard/Android/data/$package/files/smoke-export.* /sdcard/Android/media/$package/smoke-export.*" < /dev/null
     sz=$(adb shell wm size < /dev/null | grep -o '[0-9]*x[0-9]*' | tail -n 1)
     sw=${sz%x*}; sh=${sz#*x}
+    adb shell settings put global hide_error_dialogs 1 < /dev/null
+    adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS < /dev/null > /dev/null 2>&1
     adb shell am force-stop "$package" < /dev/null
     adb shell am start -W -n "$activity" < /dev/null > /dev/null 2>&1
     sleep 10
     adb exec-out screencap -p > "$out/editor-0-home.png" 2>/dev/null
     adb shell input tap $((sw * 26 / 100)) $((sh * 56 / 100)) < /dev/null
     sleep 12
+    adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS < /dev/null > /dev/null 2>&1
     adb exec-out screencap -p > "$out/editor-1.png" 2>/dev/null
     adb shell input tap $((sw * 50 / 100)) $((sh * 38 / 100)) < /dev/null
     sleep 3
