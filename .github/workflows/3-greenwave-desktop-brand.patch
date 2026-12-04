@@ -643,7 +643,7 @@ z#z@`O7?w;X$B5&Mfs64XGSa~GgF#m#Xb_+QK)0Yrswe=q8K6<@8op5=8w|`62<98t
 nT^Kj91-oZpRk8W{mE^wx=hNNK&%dz!00000NkvXXu0mjfRK5wh
 
 diff --git a/assets/windows/concat.iss b/assets/windows/concat.iss
-index 5457a3d..b2c6bd1 100644
+index 5457a3dbf807b27b8e06d72b8a5bf959b16c80f8..b2c6bd1a31c28e2873411b5f627fe1a4b6b3ca22 100644
 --- a/assets/windows/concat.iss
 +++ b/assets/windows/concat.iss
 @@ -32,23 +32,23 @@
@@ -706,7 +706,7 @@ index 5457a3d..b2c6bd1 100644
  
  [Code]
 diff --git a/assets/windows/concat.wxs b/assets/windows/concat.wxs
-index 302b215..b40b44e 100644
+index 302b2152aea3e181d2c67fc99cbf26d9e63f3f28..b40b44e2878e399f91223adb20984aab922c4fb5 100644
 --- a/assets/windows/concat.wxs
 +++ b/assets/windows/concat.wxs
 @@ -18,27 +18,27 @@
@@ -766,24 +766,27 @@ index 302b215..b40b44e 100644
                  Arguments="--software"
                  WorkingDirectory="INSTALLFOLDER"
 diff --git a/src/Cargo.lock b/src/Cargo.lock
-index ea411b1..53d6003 100644
+index ea411b1aad753bc292b32573e1a42ca14940535b..66cbc61a39df7f995263d651a2d1ab9fe4977ea7 100644
 --- a/src/Cargo.lock
 +++ b/src/Cargo.lock
-@@ -1154,6 +1154,7 @@ dependencies = [
+@@ -1152,8 +1152,9 @@ dependencies = [
+ 
+ [[package]]
  name = "concat"
- version = "0.2.13"
+-version = "0.2.13"
++version = "0.3.0"
  dependencies = [
 + "concat-agent",
   "concat-api",
   "concat-core",
   "concat-doc",
-@@ -1187,6 +1188,17 @@ dependencies = [
+@@ -1187,9 +1188,20 @@ dependencies = [
   "winresource",
  ]
  
 +[[package]]
 +name = "concat-agent"
-+version = "0.2.13"
++version = "0.3.0"
 +dependencies = [
 + "concat-api",
 + "serde",
@@ -794,15 +797,197 @@ index ea411b1..53d6003 100644
 +
  [[package]]
  name = "concat-api"
- version = "0.2.13"
-@@ -1374,6 +1386,7 @@ name = "concat-mobile"
- version = "0.2.13"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "base64 0.22.1",
+  "concat-core",
+@@ -1207,7 +1219,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-cli"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "clap",
+  "concat-api",
+@@ -1225,11 +1237,11 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-core"
+-version = "0.2.13"
++version = "0.3.0"
+ 
+ [[package]]
+ name = "concat-corpus"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "base64 0.22.1",
+  "concat-api",
+@@ -1246,7 +1258,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-doc"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "proptest",
+  "proptest-state-machine",
+@@ -1258,7 +1270,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-effects"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "naga",
+@@ -1270,7 +1282,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-export"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1286,7 +1298,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-host"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1320,7 +1332,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-import"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-doc",
+  "serde_json",
+@@ -1329,7 +1341,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-infer"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-vision",
+  "log",
+@@ -1338,7 +1350,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-log"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "log",
+  "windows-sys 0.61.2",
+@@ -1346,7 +1358,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-mcp"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-api",
+  "concat-doc",
+@@ -1357,7 +1369,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-media"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-stretch",
+@@ -1371,9 +1383,10 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-mobile"
+-version = "0.2.13"
++version = "0.3.0"
  dependencies = [
   "android_logger",
 + "concat-agent",
   "concat-api",
   "concat-core",
   "concat-doc",
+@@ -1396,7 +1409,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-render"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "ash",
+  "concat-core",
+@@ -1413,14 +1426,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-sched"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "log",
+ ]
+ 
+ [[package]]
+ name = "concat-server"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-api",
+  "getrandom 0.3.4",
+@@ -1431,7 +1444,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-speech"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-host",
+@@ -1452,14 +1465,14 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-stretch"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "cc",
+ ]
+ 
+ [[package]]
+ name = "concat-text"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "fontdb 0.23.0",
+  "memmap2",
+@@ -1474,7 +1487,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-vision"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "concat-doc",
+@@ -1485,7 +1498,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "concat-worker"
+-version = "0.2.13"
++version = "0.3.0"
+ dependencies = [
+  "concat-core",
+  "log",
 @@ -6915,6 +6928,8 @@ dependencies = [
   "once_cell",
   "rustls",
@@ -813,9 +998,18 @@ index ea411b1..53d6003 100644
   "url",
   "webpki-roots 0.26.11",
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index 9b21e42..d262a77 100644
+index 9b21e4262149a422b1cc5d53cfd963248ffb0b1a..880a2c4423f934e8e26b0175ba1047f71aca0a69 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
+@@ -3,7 +3,7 @@ resolver = "3"
+ members = ["crates/*"]
+ 
+ [workspace.package]
+-version = "0.2.13"
++version = "0.3.0"
+ edition = "2024"
+ rust-version = "1.95"
+ license = "AGPL-3.0-or-later"
 @@ -16,6 +16,7 @@ concat-render = { path = "crates/concat-render" }
  concat-export = { path = "crates/concat-export" }
  concat-host = { path = "crates/concat-host" }
@@ -826,7 +1020,7 @@ index 9b21e42..d262a77 100644
  concat-speech = { path = "crates/concat-speech" }
 diff --git a/src/crates/concat-agent/Cargo.toml b/src/crates/concat-agent/Cargo.toml
 new file mode 100644
-index 0000000..1683312
+index 0000000000000000000000000000000000000000..16833123fa3fc05935cf92dad012f68627dcadc9
 --- /dev/null
 +++ b/src/crates/concat-agent/Cargo.toml
 @@ -0,0 +1,15 @@
@@ -847,10 +1041,10 @@ index 0000000..1683312
 +ureq = { version = "2", features = ["socks-proxy", "json"] }
 diff --git a/src/crates/concat-agent/src/actions.rs b/src/crates/concat-agent/src/actions.rs
 new file mode 100644
-index 0000000..18d503f
+index 0000000000000000000000000000000000000000..25f57beeef512a3c92cda61fb949211fd09f80d2
 --- /dev/null
 +++ b/src/crates/concat-agent/src/actions.rs
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,197 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -877,7 +1071,7 @@ index 0000000..18d503f
 +//! (find the sound, import it, lay it on a free lane).
 +
 +use serde::{Deserialize, Serialize};
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +/// One action the model asked for.
 +#[derive(Clone, Debug, Serialize, Deserialize)]
@@ -955,7 +1149,13 @@ index 0000000..18d503f
 +#[derive(Clone, Debug, Serialize, Deserialize)]
 +pub struct Finish {
 +    /// The exported video's path.
++    #[serde(default)]
 +    pub export: String,
++    /// Set instead of `export` when the ask is one an editor cannot do
++    /// (a logo, an animation, footage it does not have): the run ends
++    /// here with the model's own plain-words reason for the user.
++    #[serde(default)]
++    pub give_up: Option<String>,
 +}
 +
 +/// What expansion needs to know: where things are.
@@ -996,7 +1196,11 @@ index 0000000..18d503f
 +        // Our templates name their placeholder media "slot1", "slot2",
 +        // ... in the order the slots take clips, so the fills are
 +        // decided here and never by the model.
-+        Action::UseTemplate { template, name, clips } => {
++        Action::UseTemplate {
++            template,
++            name,
++            clips,
++        } => {
 +            let fills: Vec<Value> = clips
 +                .iter()
 +                .enumerate()
@@ -1040,21 +1244,36 @@ index 0000000..18d503f
 +}
 diff --git a/src/crates/concat-agent/src/gemini.rs b/src/crates/concat-agent/src/gemini.rs
 new file mode 100644
-index 0000000..8ec40e0
+index 0000000000000000000000000000000000000000..7c655817cb4be7e08e544fe065e72afcb0837f53
 --- /dev/null
 +++ b/src/crates/concat-agent/src/gemini.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,246 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
 +//! The Gemini Developer API client: one `generateContent` call, with the
-+//! user's own key. Free-tier models (gemini-3.8-flash and kin) need
-+//! nothing but the key; the request is text plus, when the agent looks at
-+//! its work, small frame images. Video files are never sent.
++//! user's own key. The free-tier models need nothing but the key; the
++//! request is text plus, when the agent looks at its work, small frame
++//! images. Video files are never sent.
++//!
++//! The key travels in the `x-goog-api-key` header, never in the URL, so
++//! no error, log line or screenshot can carry it. Errors are scrubbed
++//! before they leave here: what the UI shows never contains a URL, a key,
++//! or a status line.
 +
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +use crate::AgentError;
++
++/// The free-tier models a run tries, in order, after the user's own
++/// choice: on a missing model, a busy one or a network stall the next
++/// one is asked. The ids are the live ones from the Gemini API's model
++/// docs (ai.google.dev/gemini-api/docs/models), checked 2026-12-04.
++pub const DEFAULT_MODELS: [&str; 3] = [
++    "gemini-3.5-flash",
++    "gemini-3.1-flash-lite",
++    "gemini-3-flash-preview",
++];
 +
 +/// One turn of the conversation, ours or the model's.
 +#[derive(Clone, Debug)]
@@ -1080,33 +1299,40 @@ index 0000000..8ec40e0
 +    pub text: String,
 +}
 +
-+/// A client for one key and one model.
++/// A client for one key, trying its models in order.
 +pub struct Gemini {
 +    key: String,
-+    model: String,
++    /// The user's model first, then the defaults it is not already.
++    models: Vec<String>,
 +    agent: ureq::Agent,
 +}
 +
 +impl Gemini {
-+    /// A client for the free-tier `model` ("gemini-3.8-flash") with the
-+    /// user's own AI Studio key.
++    /// A client for the free-tier `model` with the user's own AI Studio
++    /// key. `model` is tried first; [`DEFAULT_MODELS`] follow.
 +    pub fn new(key: &str, model: &str) -> Gemini {
++        let mut models = vec![model.trim().to_string()];
++        for fallback in DEFAULT_MODELS {
++            if !models.iter().any(|m| m == fallback) {
++                models.push(fallback.to_string());
++            }
++        }
++        models.retain(|m| !m.is_empty());
 +        Gemini {
 +            key: key.to_string(),
-+            model: model.to_string(),
++            models,
 +            agent: ureq::AgentBuilder::new()
-+                .timeout(std::time::Duration::from_secs(120))
++                // Free-tier models think for minutes on a big edit; the
++                // phone's network adds its own. Five minutes overall.
++                .timeout(std::time::Duration::from_secs(300))
 +                .build(),
 +        }
 +    }
 +
 +    /// Asks the model, given the system instruction and the conversation
-+    /// so far. The system prompt is [`crate::prompt::SYSTEM`].
++    /// so far. The system prompt is [`crate::prompt::SYSTEM`]. Each
++    /// candidate model is tried in turn; the first answer wins.
 +    pub fn ask(&self, system: &str, turns: &[Turn]) -> Result<Reply, AgentError> {
-+        let url = format!(
-+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
-+            self.model
-+        );
 +        let contents: Vec<Value> = turns
 +            .iter()
 +            .map(|t| {
@@ -1134,31 +1360,63 @@ index 0000000..8ec40e0
 +                "responseMimeType": "application/json",
 +            },
 +        });
-+        let reply = self
-+            .agent
-+            .post(&url)
-+            .query("key", &self.key)
-+            .send_json(body)
-+            .map_err(|e| AgentError::Model(describe(&e)))?;
-+        let body: Value = reply
-+            .into_json()
-+            .map_err(|e| AgentError::Model(format!("the reply did not read: {e}")))?;
-+        let text = body
-+            .pointer("/candidates/0/content/parts/0/text")
-+            .and_then(Value::as_str)
-+            .ok_or_else(|| AgentError::Model("the model replied with no text".into()))?;
-+        Ok(Reply { text: text.to_string() })
++
++        let mut refusals: Vec<String> = Vec::new();
++        for model in &self.models {
++            let url = format!(
++                "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
++            );
++            match self
++                .agent
++                .post(&url)
++                .set("x-goog-api-key", &self.key)
++                .send_json(body.clone())
++            {
++                Ok(reply) => {
++                    let body: Value = reply
++                        .into_json()
++                        .map_err(|e| AgentError::Model(format!("the reply did not read: {e}")))?;
++                    let text = body
++                        .pointer("/candidates/0/content/parts/0/text")
++                        .and_then(Value::as_str)
++                        .ok_or_else(|| {
++                            AgentError::Model("the model replied with no text".into())
++                        })?;
++                    return Ok(Reply {
++                        text: text.to_string(),
++                    });
++                }
++                // The key or the request itself is wrong: another model
++                // answers the same way, so stop here.
++                Err(ureq::Error::Status(code, _)) if code == 400 || code == 401 || code == 403 => {
++                    return Err(AgentError::Model(
++                        "API key maani nahi gayi. Google AI Studio (aistudio.google.com) se nayi free key banake daal dein."
++                            .into(),
++                    ));
++                }
++                // A missing model, a full free-tier quota, or the network:
++                // the next model may still answer.
++                Err(error) => refusals.push(format!("{model}: {}", describe(&error))),
++            }
++        }
++        Err(AgentError::Model(format!(
++            "AI se baat nahi ho payi - internet slow hai ya aaj ki free limit khatam. Thodi der baad phir try karein. ({})",
++            refusals.join("; ")
++        )))
 +    }
 +}
 +
-+/// ureq's error in one sentence, without the key (it never leaves the URL).
++/// ureq's error in one short clause. The key and the URL never appear:
++/// ureq's own messages carry the request's URL, so they are not quoted.
 +fn describe(e: &ureq::Error) -> String {
 +    match e {
-+        ureq::Error::Status(400, _) => "the request was refused (400)".into(),
-+        ureq::Error::Status(403, _) => "the API key was refused (403)".into(),
-+        ureq::Error::Status(429, _) => "the free tier's limit for now (429)".into(),
-+        ureq::Error::Status(code, _) => format!("the API answered {code}"),
-+        ureq::Error::Transport(t) => format!("the network: {t}"),
++        ureq::Error::Status(404, _) => "model nahi mila (404)".into(),
++        ureq::Error::Status(429, _) => "free tier ki limit abhi full (429)".into(),
++        ureq::Error::Status(code, _) => format!("API ne jawab diya {code}"),
++        ureq::Error::Transport(t) => match t.kind() {
++            ureq::ErrorKind::Io => "net connection kata".into(),
++            _ => "net ka jawab time pe nahi aaya".into(),
++        },
 +    }
 +}
 +
@@ -1167,12 +1425,24 @@ index 0000000..8ec40e0
 +    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 +    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 4);
 +    for chunk in bytes.chunks(3) {
-+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
++        let b = [
++            chunk[0],
++            *chunk.get(1).unwrap_or(&0),
++            *chunk.get(2).unwrap_or(&0),
++        ];
 +        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
 +        out.push(T[(n >> 18) as usize & 63] as char);
 +        out.push(T[(n >> 12) as usize & 63] as char);
-+        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-+        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
++        out.push(if chunk.len() > 1 {
++            T[(n >> 6) as usize & 63] as char
++        } else {
++            '='
++        });
++        out.push(if chunk.len() > 2 {
++            T[n as usize & 63] as char
++        } else {
++            '='
++        });
 +    }
 +    out
 +}
@@ -1189,13 +1459,47 @@ index 0000000..8ec40e0
 +        assert_eq!(super::base64_encode(b"fooba"), "Zm9vYmE=");
 +        assert_eq!(super::base64_encode(b"foobar"), "Zm9vYmFy");
 +    }
++
++    #[test]
++    fn the_users_model_comes_first_then_the_defaults() {
++        let gemini = super::Gemini::new("k", "gemini-3.5-flash");
++        assert_eq!(
++            gemini.models,
++            vec![
++                "gemini-3.5-flash",
++                "gemini-3.1-flash-lite",
++                "gemini-3-flash-preview"
++            ]
++        );
++        let custom = super::Gemini::new("k", "my-model");
++        assert_eq!(custom.models[0], "my-model");
++        assert_eq!(custom.models.len(), super::DEFAULT_MODELS.len() + 1);
++    }
++
++    #[test]
++    fn errors_carry_no_key_and_no_url() {
++        // `describe` builds its clauses from fixed words and the status
++        // code alone, so nothing ureq puts in an error - the URL, and
++        // with it anything a URL could carry - can reach the screen.
++        for text in [
++            super::describe(&ureq::Error::Status(404, dummy_response())),
++            super::describe(&ureq::Error::Status(429, dummy_response())),
++        ] {
++            assert!(!text.contains("http"));
++            assert!(!text.contains("key="));
++        }
++    }
++
++    fn dummy_response() -> ureq::Response {
++        ureq::Response::new(404, "Not Found", "not here").unwrap()
++    }
 +}
 diff --git a/src/crates/concat-agent/src/lib.rs b/src/crates/concat-agent/src/lib.rs
 new file mode 100644
-index 0000000..c357b3d
+index 0000000000000000000000000000000000000000..b84589691765fee6862c4bcba20c9b4cdaa8bdfe
 --- /dev/null
 +++ b/src/crates/concat-agent/src/lib.rs
-@@ -0,0 +1,122 @@
+@@ -0,0 +1,124 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -1287,10 +1591,12 @@ index 0000000..c357b3d
 +}
 +
 +impl Agent {
-+    /// An agent talking to `model` (e.g. "gemini-3.8-flash") with the
++    /// An agent talking to `model` (e.g. "gemini-3.5-flash") with the
 +    /// user's own API key. The key is never stored by this crate.
 +    pub fn new(api_key: &str, model: &str) -> Agent {
-+        Agent { gemini: gemini::Gemini::new(api_key, model) }
++        Agent {
++            gemini: gemini::Gemini::new(api_key, model),
++        }
 +    }
 +
 +    /// Makes the video. Blocking; run it on a worker thread and forward
@@ -1320,7 +1626,7 @@ index 0000000..c357b3d
 +mod run;
 diff --git a/src/crates/concat-agent/src/prompt.rs b/src/crates/concat-agent/src/prompt.rs
 new file mode 100644
-index 0000000..7d6d75c
+index 0000000000000000000000000000000000000000..1024cc8149c55e023a5743a1c6b8927176e87add
 --- /dev/null
 +++ b/src/crates/concat-agent/src/prompt.rs
 @@ -0,0 +1,39 @@
@@ -1355,7 +1661,7 @@ index 0000000..7d6d75c
 +6. look at least twice (start and middle), fix what is off, then export.
 +
 +Rules:
-+- The user's clips are the ONLY footage. Never invent media.
++- The user's clips are the ONLY footage. Never invent media. You can cut, join, trim, add titles, captions and music to THEIR clips, and export. You cannot create a logo, an animation, new footage or any picture from nothing. When the ask is that kind of thing, say plainly in the user's language what you CAN do with their clips, then end with finish: {"give_up": "your one or two plain sentences"}. Never pretend such an edit happened.
 +- Match the user's language in "say" (Hindi/Hinglish in, Hinglish out).
 +- Prefer a template when one fits the prompt's shape (reel = vertical, vlog = wide); otherwise build directly as above.
 +- Keep the edit's length close to what the user asked for.
@@ -1365,10 +1671,10 @@ index 0000000..7d6d75c
 +"#;
 diff --git a/src/crates/concat-agent/src/run.rs b/src/crates/concat-agent/src/run.rs
 new file mode 100644
-index 0000000..a7bf1a3
+index 0000000000000000000000000000000000000000..c6c0e80295f9cb2785522a8aa128272ca8da90b5
 --- /dev/null
 +++ b/src/crates/concat-agent/src/run.rs
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,469 @@
 +// SPDX-License-Identifier: AGPL-3.0-or-later
 +// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
 +
@@ -1378,7 +1684,7 @@ index 0000000..a7bf1a3
 +//! the two procedural actions (captions, music), guards the budgets, and
 +//! ends the run cleanly.
 +
-+use serde_json::{json, Value};
++use serde_json::{Value, json};
 +
 +use crate::actions::{self, Action, Context, Turn};
 +use crate::gemini::{Gemini, Part, Turn as Chat};
@@ -1443,6 +1749,13 @@ index 0000000..a7bf1a3
 +            on_event(AgentEvent::Step(turn.say.clone()));
 +        }
 +        if let Some(finish) = turn.finish {
++            if let Some(why) = finish.give_up {
++                // The ask is beyond an editor (a logo made from nothing,
++                // footage it does not have): say so in the model's own
++                // words and end the run, rather than pretend.
++                on_event(AgentEvent::Failed(why.clone()));
++                return Err(AgentError::Edit(why));
++            }
 +            let path = exported.unwrap_or(finish.export);
 +            on_event(AgentEvent::Done(path.clone()));
 +            return Ok(path);
@@ -1493,9 +1806,18 @@ index 0000000..a7bf1a3
 +    exported: &mut Option<String>,
 +) -> Result<Outcome, AgentError> {
 +    match action {
-+        Action::AddCaptions { clip_id, style, language } => {
-+            captions(ctx, clip_id, style.as_deref(), language.as_deref(), executor, on_event)
-+        }
++        Action::AddCaptions {
++            clip_id,
++            style,
++            language,
++        } => captions(
++            ctx,
++            clip_id,
++            style.as_deref(),
++            language.as_deref(),
++            executor,
++            on_event,
++        ),
 +        Action::AddMusic { sound } => music(ctx, sound, executor),
 +        Action::Export => {
 +            let request = actions::request(action, ctx).expect("export has a request");
@@ -1517,7 +1839,9 @@ index 0000000..a7bf1a3
 +                .get("png")
 +                .and_then(Value::as_str)
 +                .and_then(|b64| base64_decode(b64))
-+                .ok_or_else(|| AgentError::Edit(format!("the frame came back unreadable: {reply}")))?;
++                .ok_or_else(|| {
++                    AgentError::Edit(format!("the frame came back unreadable: {reply}"))
++                })?;
 +            on_event(AgentEvent::Looked(png.clone()));
 +            Ok(Outcome::Frame {
 +                note: "The frame, as the app composited it.".to_string(),
@@ -1546,7 +1870,10 @@ index 0000000..a7bf1a3
 +    let model = models
 +        .get("transcribers")
 +        .and_then(Value::as_array)
-+        .and_then(|all| all.iter().find(|m| m.get("downloaded").and_then(Value::as_bool) == Some(true)))
++        .and_then(|all| {
++            all.iter()
++                .find(|m| m.get("downloaded").and_then(Value::as_bool) == Some(true))
++        })
 +        .and_then(|m| m.get("id"))
 +        .and_then(Value::as_str)
 +        .map(str::to_string);
@@ -1570,8 +1897,14 @@ index 0000000..a7bf1a3
 +    if let Some(error) = started.get("error") {
 +        return Ok(Outcome::Text(format!("the hearing was refused: {error}")));
 +    }
-+    let Some(job) = started.get("job").and_then(Value::as_str).map(str::to_string) else {
-+        return Ok(Outcome::Text(format!("the hearing did not start: {started}")));
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Ok(Outcome::Text(format!(
++            "the hearing did not start: {started}"
++        )));
 +    };
 +    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(HEARING_WAIT);
 +    let segments = 'hearing: loop {
@@ -1610,9 +1943,7 @@ index 0000000..a7bf1a3
 +    if let Some(error) = placed.get("error") {
 +        return Ok(Outcome::Text(format!("the captions were refused: {error}")));
 +    }
-+    Ok(Outcome::Text(format!(
-+        "Captions placed on clip {clip_id}."
-+    )))
++    Ok(Outcome::Text(format!("Captions placed on clip {clip_id}.")))
 +}
 +
 +/// Lays a sound on a free lane: find its file, import it, place it.
@@ -1624,7 +1955,9 @@ index 0000000..a7bf1a3
 +        "file": file,
 +    }));
 +    let Some(id) = imported.get("created_id").and_then(Value::as_str) else {
-+        return Ok(Outcome::Text(format!("the sound did not import: {imported}")));
++        return Ok(Outcome::Text(format!(
++            "the sound did not import: {imported}"
++        )));
 +    };
 +    let laid = executor.call(json!({
 +        "method": "edit.apply",
@@ -1657,7 +1990,11 @@ index 0000000..a7bf1a3
 +    if let Ok(entries) = std::fs::read_dir(dir) {
 +        for entry in entries.flatten() {
 +            let name = entry.file_name().to_string_lossy().to_string();
-+            let Some(stem) = entry.path().file_stem().map(|s| s.to_string_lossy().to_string()) else {
++            let Some(stem) = entry
++                .path()
++                .file_stem()
++                .map(|s| s.to_string_lossy().to_string())
++            else {
 +                continue;
 +            };
 +            names.push(stem.clone());
@@ -1669,7 +2006,11 @@ index 0000000..a7bf1a3
 +    found.ok_or_else(|| {
 +        AgentError::Edit(format!(
 +            "no sound named {sound}; the library has: {}",
-+            if names.is_empty() { "(nothing)".to_string() } else { names.join(", ") }
++            if names.is_empty() {
++                "(nothing)".to_string()
++            } else {
++                names.join(", ")
++            }
 +        ))
 +    })
 +}
@@ -1681,13 +2022,22 @@ index 0000000..a7bf1a3
 +    executor: &mut dyn Executor,
 +    on_event: &mut dyn FnMut(AgentEvent),
 +) -> Result<String, AgentError> {
-+    let Some(job) = started.get("job").and_then(Value::as_str).map(str::to_string) else {
-+        return Err(AgentError::Edit(format!("the export did not start: {started}")));
++    let Some(job) = started
++        .get("job")
++        .and_then(Value::as_str)
++        .map(str::to_string)
++    else {
++        return Err(AgentError::Edit(format!(
++            "the export did not start: {started}"
++        )));
 +    };
 +    loop {
 +        std::thread::sleep(std::time::Duration::from_secs(2));
 +        let status = executor.call(json!({"method": "export.status", "job": job}));
-+        let state = status.get("state").and_then(Value::as_str).unwrap_or("running");
++        let state = status
++            .get("state")
++            .and_then(Value::as_str)
++            .unwrap_or("running");
 +        if let Some(fraction) = status.get("fraction").and_then(Value::as_f64) {
 +            on_event(AgentEvent::Exporting(fraction as f32));
 +        }
@@ -1795,7 +2145,7 @@ index 0000000..a7bf1a3
 +    }
 +}
 diff --git a/src/crates/concat/Cargo.toml b/src/crates/concat/Cargo.toml
-index 1f57bfb..87c5070 100644
+index 1f57bfb1937f0a3c743d4c6917dcf2d9fec10734..87c50708d8e364e4e972a0d68c1acc08d0676edc 100644
 --- a/src/crates/concat/Cargo.toml
 +++ b/src/crates/concat/Cargo.toml
 @@ -104,6 +104,7 @@ concat-speech = { workspace = true, features = ["beats", "chatterbox", "isolate"
@@ -1807,7 +2157,7 @@ index 1f57bfb..87c5070 100644
  # `concat --mcp`: the same API to an AI agent, as an MCP server on standard
  # input and output, with no window (docs/MCP.md).
 diff --git a/src/crates/concat/locales/ar.json b/src/crates/concat/locales/ar.json
-index 27ee94b..783bda8 100644
+index 27ee94b3f7291049c904023e82037ad4ed0fa05a..783bda8e02a86fce7cb112a5172ec66e1f14de82 100644
 --- a/src/crates/concat/locales/ar.json
 +++ b/src/crates/concat/locales/ar.json
 @@ -181,7 +181,7 @@
@@ -2087,7 +2437,7 @@ index 27ee94b..783bda8 100644
    "voiceover.steady": "ثابت",
    "voiceover.stop": "إيقاف",
 diff --git a/src/crates/concat/locales/az.json b/src/crates/concat/locales/az.json
-index 0a4dd98..8fcd28c 100644
+index 0a4dd9844414bf982a4c02be450c306b7d622dff..8fcd28cea06574fb169cb0a697de569a91585a73 100644
 --- a/src/crates/concat/locales/az.json
 +++ b/src/crates/concat/locales/az.json
 @@ -181,7 +181,7 @@
@@ -2367,7 +2717,7 @@ index 0a4dd98..8fcd28c 100644
    "voiceover.steady": "Sabit",
    "voiceover.stop": "Dayandır",
 diff --git a/src/crates/concat/locales/bn.json b/src/crates/concat/locales/bn.json
-index 2f50fb7..da17b75 100644
+index 2f50fb770c2e42ace45a04c5d3fd64d490030a39..da17b75a7e0c1c9dbd8821cdf506029d9dc44697 100644
 --- a/src/crates/concat/locales/bn.json
 +++ b/src/crates/concat/locales/bn.json
 @@ -181,7 +181,7 @@
@@ -2647,7 +2997,7 @@ index 2f50fb7..da17b75 100644
    "voiceover.steady": "সমান",
    "voiceover.stop": "থামান",
 diff --git a/src/crates/concat/locales/de.json b/src/crates/concat/locales/de.json
-index 2e81438..82c6de7 100644
+index 2e81438a8a6da6cafdde15e25b996347f6c30a63..82c6de7006bac543907a7397fa0daa93a1e2d27a 100644
 --- a/src/crates/concat/locales/de.json
 +++ b/src/crates/concat/locales/de.json
 @@ -181,7 +181,7 @@
@@ -2927,7 +3277,7 @@ index 2e81438..82c6de7 100644
    "voiceover.steady": "Gleichmäßig",
    "voiceover.stop": "Stopp",
 diff --git a/src/crates/concat/locales/en.json b/src/crates/concat/locales/en.json
-index d032feb..8ea3a5a 100644
+index d032feb16989aea1d3d18fa7b8e2869d2ada9d4f..8ea3a5acffda7f313563bcf191874475e596ec87 100644
 --- a/src/crates/concat/locales/en.json
 +++ b/src/crates/concat/locales/en.json
 @@ -181,7 +181,7 @@
@@ -3207,7 +3557,7 @@ index d032feb..8ea3a5a 100644
    "voiceover.steady": "Steady",
    "voiceover.stop": "Stop",
 diff --git a/src/crates/concat/locales/es.json b/src/crates/concat/locales/es.json
-index 3eea68f..6b4aa0b 100644
+index 3eea68f16513aa23e79a7f1c2208c7c4b751a2e2..6b4aa0bbce2b25da098079113f2c3570342bcb12 100644
 --- a/src/crates/concat/locales/es.json
 +++ b/src/crates/concat/locales/es.json
 @@ -181,7 +181,7 @@
@@ -3487,7 +3837,7 @@ index 3eea68f..6b4aa0b 100644
    "voiceover.steady": "Constante",
    "voiceover.stop": "Detener",
 diff --git a/src/crates/concat/locales/fa.json b/src/crates/concat/locales/fa.json
-index e29f417..331960a 100644
+index e29f417e49dfacc40fafce645d11e48dce486692..331960aa95b5debf04db2f6b77147967fa8b9dab 100644
 --- a/src/crates/concat/locales/fa.json
 +++ b/src/crates/concat/locales/fa.json
 @@ -181,7 +181,7 @@
@@ -3767,7 +4117,7 @@ index e29f417..331960a 100644
    "voiceover.steady": "یکنواخت",
    "voiceover.stop": "توقف",
 diff --git a/src/crates/concat/locales/fr.json b/src/crates/concat/locales/fr.json
-index ad78dc6..2cd7512 100644
+index ad78dc66f69d50eccc17dab12a0ac710235cd637..2cd751269760c81620719ad4c04fc94929f0c265 100644
 --- a/src/crates/concat/locales/fr.json
 +++ b/src/crates/concat/locales/fr.json
 @@ -181,7 +181,7 @@
@@ -4047,7 +4397,7 @@ index ad78dc6..2cd7512 100644
    "voiceover.steady": "Régulier",
    "voiceover.stop": "Arrêter",
 diff --git a/src/crates/concat/locales/he.json b/src/crates/concat/locales/he.json
-index 28455c2..45b1462 100644
+index 28455c2f3e686e82f9e122405b1770aa14eb369c..45b1462155edaafce014ac258e2cc8395d9f15d9 100644
 --- a/src/crates/concat/locales/he.json
 +++ b/src/crates/concat/locales/he.json
 @@ -181,7 +181,7 @@
@@ -4327,7 +4677,7 @@ index 28455c2..45b1462 100644
    "voiceover.steady": "קבוע",
    "voiceover.stop": "עצירה",
 diff --git a/src/crates/concat/locales/hi.json b/src/crates/concat/locales/hi.json
-index 1a64b69..77d56bc 100644
+index 1a64b6910afa98b9ad0ab775c7d1a68c2af26ba9..77d56bc6e1fefee7b1faa9aa05adec27094773a0 100644
 --- a/src/crates/concat/locales/hi.json
 +++ b/src/crates/concat/locales/hi.json
 @@ -181,7 +181,7 @@
@@ -4607,7 +4957,7 @@ index 1a64b69..77d56bc 100644
    "voiceover.steady": "एकसमान",
    "voiceover.stop": "रोकें",
 diff --git a/src/crates/concat/locales/hr.json b/src/crates/concat/locales/hr.json
-index 1b0c715..ded782f 100644
+index 1b0c715f194ac50ab45d3a8059e4f81e3227b04f..ded782f875a2fcf7f0d87eb05d8271a759db073b 100644
 --- a/src/crates/concat/locales/hr.json
 +++ b/src/crates/concat/locales/hr.json
 @@ -181,7 +181,7 @@
@@ -4887,7 +5237,7 @@ index 1b0c715..ded782f 100644
    "voiceover.steady": "Ujednačeno",
    "voiceover.stop": "Zaustavi",
 diff --git a/src/crates/concat/locales/hu.json b/src/crates/concat/locales/hu.json
-index 3f29cb1..e47c5c6 100644
+index 3f29cb187ce0a2d4ac56c7900fffab6b1b1c6d27..e47c5c6d7d4fa73f0f41e5d95d2f1be79bc20302 100644
 --- a/src/crates/concat/locales/hu.json
 +++ b/src/crates/concat/locales/hu.json
 @@ -181,7 +181,7 @@
@@ -5167,7 +5517,7 @@ index 3f29cb1..e47c5c6 100644
    "voiceover.steady": "Egyenletes",
    "voiceover.stop": "Leállítás",
 diff --git a/src/crates/concat/locales/id.json b/src/crates/concat/locales/id.json
-index 3886b01..62f5953 100644
+index 3886b01013a5d7d1bea6fbc861a2ad57d18a5db1..62f5953dcaffa7dc18e23ce3121348e87b1f6524 100644
 --- a/src/crates/concat/locales/id.json
 +++ b/src/crates/concat/locales/id.json
 @@ -181,7 +181,7 @@
@@ -5447,7 +5797,7 @@ index 3886b01..62f5953 100644
    "voiceover.steady": "Stabil",
    "voiceover.stop": "Hentikan",
 diff --git a/src/crates/concat/locales/it.json b/src/crates/concat/locales/it.json
-index 7f9bce8..20b1efa 100644
+index 7f9bce854c059a2126cf831a2cc664a1ef03a61a..20b1efaf0a879d36d712720fb1d964e1584ef790 100644
 --- a/src/crates/concat/locales/it.json
 +++ b/src/crates/concat/locales/it.json
 @@ -181,7 +181,7 @@
@@ -5727,7 +6077,7 @@ index 7f9bce8..20b1efa 100644
    "voiceover.steady": "Regolare",
    "voiceover.stop": "Ferma",
 diff --git a/src/crates/concat/locales/ja.json b/src/crates/concat/locales/ja.json
-index 719b1ec..ef50632 100644
+index 719b1ec8fb54cc8ad841794decd0523c30cca362..ef50632ad368a59ac20c7350683b06a20ce574f2 100644
 --- a/src/crates/concat/locales/ja.json
 +++ b/src/crates/concat/locales/ja.json
 @@ -181,7 +181,7 @@
@@ -6004,7 +6354,7 @@ index 719b1ec..ef50632 100644
    "voiceover.steady": "普通",
    "voiceover.stop": "停止",
 diff --git a/src/crates/concat/locales/ko.json b/src/crates/concat/locales/ko.json
-index d12e9ce..f66060b 100644
+index d12e9ce6cfb076f3840bc0c5c8be7828be1e6bf1..f66060b1ceabc99503716780751c6f51834d9e77 100644
 --- a/src/crates/concat/locales/ko.json
 +++ b/src/crates/concat/locales/ko.json
 @@ -181,7 +181,7 @@
@@ -6281,7 +6631,7 @@ index d12e9ce..f66060b 100644
    "voiceover.steady": "보통",
    "voiceover.stop": "정지",
 diff --git a/src/crates/concat/locales/nl.json b/src/crates/concat/locales/nl.json
-index 9738ba1..9c68cc7 100644
+index 9738ba156849ee5a9d6be40f744c71142d60d214..9c68cc76f8de32f6c4c01129c9810cfc86625373 100644
 --- a/src/crates/concat/locales/nl.json
 +++ b/src/crates/concat/locales/nl.json
 @@ -181,7 +181,7 @@
@@ -6561,7 +6911,7 @@ index 9738ba1..9c68cc7 100644
    "voiceover.steady": "Gelijkmatig",
    "voiceover.stop": "Stoppen",
 diff --git a/src/crates/concat/locales/pl.json b/src/crates/concat/locales/pl.json
-index 457fe19..9e3eaf1 100644
+index 457fe191e10fe08349b637720d683d481703a13e..9e3eaf1c7b1c8db506f75e43cbbe861b1dd0c68d 100644
 --- a/src/crates/concat/locales/pl.json
 +++ b/src/crates/concat/locales/pl.json
 @@ -181,7 +181,7 @@
@@ -6841,7 +7191,7 @@ index 457fe19..9e3eaf1 100644
    "voiceover.steady": "Równo",
    "voiceover.stop": "Zatrzymaj",
 diff --git a/src/crates/concat/locales/pt-BR.json b/src/crates/concat/locales/pt-BR.json
-index d84d166..9de8823 100644
+index d84d1665d5e07c5354bdd49fed45bb09fe6ce1a0..9de882367302dbfbc8981d8150ffd7b5a6c54618 100644
 --- a/src/crates/concat/locales/pt-BR.json
 +++ b/src/crates/concat/locales/pt-BR.json
 @@ -181,7 +181,7 @@
@@ -7121,7 +7471,7 @@ index d84d166..9de8823 100644
    "voiceover.steady": "Constante",
    "voiceover.stop": "Parar",
 diff --git a/src/crates/concat/locales/ru.json b/src/crates/concat/locales/ru.json
-index c2a2bb3..3fd5a3e 100644
+index c2a2bb33505100bffadda05c0919328b0b18964b..3fd5a3e64b703b3c2e13fa4255dcdb1ab39bdb61 100644
 --- a/src/crates/concat/locales/ru.json
 +++ b/src/crates/concat/locales/ru.json
 @@ -181,7 +181,7 @@
@@ -7401,7 +7751,7 @@ index c2a2bb3..3fd5a3e 100644
    "voiceover.steady": "Ровно",
    "voiceover.stop": "Стоп",
 diff --git a/src/crates/concat/locales/th.json b/src/crates/concat/locales/th.json
-index 129e3cd..32f92de 100644
+index 129e3cd0b5623e4ef60549f63a178603c70796fd..32f92de8f3d4f24eb8a0f7e58ac4fe99e16a361a 100644
 --- a/src/crates/concat/locales/th.json
 +++ b/src/crates/concat/locales/th.json
 @@ -181,7 +181,7 @@
@@ -7681,7 +8031,7 @@ index 129e3cd..32f92de 100644
    "voiceover.steady": "สม่ำเสมอ",
    "voiceover.stop": "หยุด",
 diff --git a/src/crates/concat/locales/tr.json b/src/crates/concat/locales/tr.json
-index 83b5ec7..7e50d17 100644
+index 83b5ec73073dc38967f5889595e33bc955590cd0..7e50d177840b063874a1c3e66591114310b683ad 100644
 --- a/src/crates/concat/locales/tr.json
 +++ b/src/crates/concat/locales/tr.json
 @@ -181,7 +181,7 @@
@@ -7961,7 +8311,7 @@ index 83b5ec7..7e50d17 100644
    "voiceover.steady": "Sabit",
    "voiceover.stop": "Durdur",
 diff --git a/src/crates/concat/locales/uk.json b/src/crates/concat/locales/uk.json
-index f872867..b942b8d 100644
+index f8728671671721b272b78e7926d0e5bb502c283c..b942b8d468b855b242cb551b21dca5bc0b112c99 100644
 --- a/src/crates/concat/locales/uk.json
 +++ b/src/crates/concat/locales/uk.json
 @@ -181,7 +181,7 @@
@@ -8241,7 +8591,7 @@ index f872867..b942b8d 100644
    "voiceover.steady": "Рівно",
    "voiceover.stop": "Стоп",
 diff --git a/src/crates/concat/locales/ur.json b/src/crates/concat/locales/ur.json
-index c5eec18..2438aff 100644
+index c5eec18521dbfa46008303a55c2c135642218b46..2438aff5a9c9112e44a640e9dc0f4fc751df1110 100644
 --- a/src/crates/concat/locales/ur.json
 +++ b/src/crates/concat/locales/ur.json
 @@ -181,7 +181,7 @@
@@ -8521,7 +8871,7 @@ index c5eec18..2438aff 100644
    "voiceover.steady": "یکساں",
    "voiceover.stop": "روکیں",
 diff --git a/src/crates/concat/locales/vi.json b/src/crates/concat/locales/vi.json
-index 14b0a22..ae3acb2 100644
+index 14b0a22cd8ca36af0b53ee218e902ea76e6fb517..ae3acb296ebdffe15c7fdb366f94855af822f3a5 100644
 --- a/src/crates/concat/locales/vi.json
 +++ b/src/crates/concat/locales/vi.json
 @@ -181,7 +181,7 @@
@@ -8801,7 +9151,7 @@ index 14b0a22..ae3acb2 100644
    "voiceover.steady": "Đều",
    "voiceover.stop": "Dừng",
 diff --git a/src/crates/concat/locales/zh-Hans.json b/src/crates/concat/locales/zh-Hans.json
-index 4809e13..b912d25 100644
+index 4809e13367db72e7abb8c03d368b8b6f6a9605fa..b912d2534948ceb2c047008cd2d5a67c3d6ba8e7 100644
 --- a/src/crates/concat/locales/zh-Hans.json
 +++ b/src/crates/concat/locales/zh-Hans.json
 @@ -181,7 +181,7 @@
@@ -9081,7 +9431,7 @@ index 4809e13..b912d25 100644
    "voiceover.steady": "匀速",
    "voiceover.stop": "停止",
 diff --git a/src/crates/concat/locales/zh-TW.json b/src/crates/concat/locales/zh-TW.json
-index 2bb5654..991efec 100644
+index 2bb5654bc9e0d9d681a631741eb7744f5e65183e..991efec2d20cbe9e2e1bb8ac8006d77a74b85219 100644
 --- a/src/crates/concat/locales/zh-TW.json
 +++ b/src/crates/concat/locales/zh-TW.json
 @@ -181,7 +181,7 @@
@@ -9362,7 +9712,7 @@ index 2bb5654..991efec 100644
    "voiceover.stop": "停止",
 diff --git a/src/crates/concat/src/ai.rs b/src/crates/concat/src/ai.rs
 new file mode 100644
-index 0000000..74aa4b7
+index 0000000000000000000000000000000000000000..74aa4b771d28fc40be79b7265a687795551108ae
 --- /dev/null
 +++ b/src/crates/concat/src/ai.rs
 @@ -0,0 +1,228 @@
@@ -9595,7 +9945,7 @@ index 0000000..74aa4b7
 +        .to_string()
 +}
 diff --git a/src/crates/concat/src/lib.rs b/src/crates/concat/src/lib.rs
-index e679d75..f917489 100644
+index e679d7587db835b330837c7a66000a803f173dd7..f9174897e565c72c4a80f1dea29a5133e24986f9 100644
 --- a/src/crates/concat/src/lib.rs
 +++ b/src/crates/concat/src/lib.rs
 @@ -31,6 +31,7 @@ mod ui {
@@ -9691,7 +10041,7 @@ index e679d75..f917489 100644
                          "settings" => state.handle(Msg::Settings(SettingsMsg::Open)),
                          "close-project" => {
 diff --git a/src/crates/concat/src/platform.rs b/src/crates/concat/src/platform.rs
-index c8c547e..caf1e1f 100644
+index c8c547e83a46804bf0675ddcf59dbd82482bc0c7..caf1e1f780df6c5b914c85ed46a39336cf06a990 100644
 --- a/src/crates/concat/src/platform.rs
 +++ b/src/crates/concat/src/platform.rs
 @@ -571,7 +571,7 @@ pub fn report_startup_failure(error: &str) {
@@ -9704,7 +10054,7 @@ index c8c547e..caf1e1f 100644
          .set_buttons(rfd::MessageButtons::Ok)
          .show();
 diff --git a/src/crates/concat/src/prefs.rs b/src/crates/concat/src/prefs.rs
-index 0f534b2..50d44d6 100644
+index 0f534b2ac13d28a53838d5e855b86c262325c808..50d44d6c497ff09bcd5f38cb547f489f63ba4dd8 100644
 --- a/src/crates/concat/src/prefs.rs
 +++ b/src/crates/concat/src/prefs.rs
 @@ -347,6 +347,11 @@ pub struct Preferences {
@@ -9720,7 +10070,7 @@ index 0f534b2..50d44d6 100644
      /// whisper's code ("id", "de", ...). `None` is whisper's to hear, and
      /// so is a code whisper no longer knows.
 diff --git a/src/crates/concat/src/studio.rs b/src/crates/concat/src/studio.rs
-index be6a0c4..5ba2edc 100644
+index be6a0c4c104b07ea2e68d607ca8b011b0c2e444e..5ba2edc38812af0311430ed9ab251118400968db 100644
 --- a/src/crates/concat/src/studio.rs
 +++ b/src/crates/concat/src/studio.rs
 @@ -62,6 +62,7 @@ fn colour_of_showing(doc: &Doc) -> model::ColorSpace {
@@ -9756,8 +10106,190 @@ index be6a0c4..5ba2edc 100644
              speech: crate::panes::speech::SpeechPane::with_saved(&host.dirs),
              sounds: crate::panes::sounds::SoundsPane::open(&host.dirs),
              source: None,
+diff --git a/src/crates/concat/src/studio/ai.rs b/src/crates/concat/src/studio/ai.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c90fb17c7a777db30c945f569043f12c9fd6b4d
+--- /dev/null
++++ b/src/crates/concat/src/studio/ai.rs
+@@ -0,0 +1,176 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++//! The AI edit sheet's state: what the user wrote and picked, the run
++//! while one goes, and the Slint picture of both. The run itself is
++//! [`crate::ai`]; opened from File > AI edit. A timer drains the run's
++//! progress into the sheet, the way the speech pane's watch does.
++
++use std::rc::Rc;
++
++use slint::{ModelRc, SharedString, VecModel};
++
++use crate::prefs::Preferences;
++use crate::ui::AiData;
++
++/// The model an untouched sheet asks for; the field takes any id.
++pub const DEFAULT_MODEL: &str = "gemini-3.5-flash";
++
++/// Everything the AI edit sheet knows.
++pub struct AiSheet {
++    pub open: bool,
++    pub prompt: String,
++    /// The user's own Gemini key and model, seeded from and kept in the
++    /// preferences; the key goes only to Google, over HTTPS, on a run.
++    pub key: String,
++    pub model: String,
++    /// The picked clips, by path.
++    pub clips: Vec<String>,
++    /// The log lines, newest last.
++    pub log: Vec<String>,
++    /// Export progress 0..1, or -1 when nothing is exporting.
++    pub exporting: f32,
++    /// The finished export's path, or empty.
++    pub done: String,
++    /// Why the run ended early, or empty.
++    pub failed: String,
++    run: Option<crate::ai::AiRun>,
++    timer: slint::Timer,
++}
++
++impl Default for AiSheet {
++    fn default() -> Self {
++        Self {
++            open: false,
++            prompt: String::new(),
++            key: String::new(),
++            model: DEFAULT_MODEL.to_string(),
++            clips: Vec::new(),
++            log: Vec::new(),
++            exporting: -1.0,
++            done: String::new(),
++            failed: String::new(),
++            run: None,
++            timer: slint::Timer::default(),
++        }
++    }
++}
++
++impl AiSheet {
++    /// Opens the sheet, seeding the key and model the preferences kept.
++    pub fn open_sheet(&mut self, prefs: &Preferences) {
++        if self.key.is_empty() {
++            self.key = prefs.ai_key.clone().unwrap_or_default();
++        }
++        if self.model.is_empty() {
++            self.model = prefs
++                .ai_model
++                .clone()
++                .unwrap_or_else(|| DEFAULT_MODEL.to_string());
++        }
++        self.open = true;
++    }
++
++    /// Closes the sheet. A run keeps it: closing mid-run would hide the
++    /// only place the run reports to.
++    pub fn close(&mut self) {
++        if self.run.is_none() {
++            self.open = false;
++        }
++    }
++
++    pub fn busy(&self) -> bool {
++        self.run.is_some()
++    }
++
++    /// Starts the edit, exporting to `out`. The key and model are already
++    /// in the preferences by the caller. A run that cannot start says why
++    /// in the sheet, not in a notice the log would scroll away from.
++    pub fn start_run(&mut self, out: std::path::PathBuf) {
++        self.log.clear();
++        self.done.clear();
++        self.failed.clear();
++        self.exporting = -1.0;
++        let clips = self.clips.iter().map(|p| (p.clone(), None)).collect();
++        match crate::ai::start(
++            self.prompt.trim().to_string(),
++            clips,
++            out.to_string_lossy().into_owned(),
++            self.key.trim().to_string(),
++            self.model.trim().to_string(),
++        ) {
++            Ok(run) => {
++                self.log.push("starting the edit...".to_string());
++                self.run = Some(run);
++                self.watch();
++            }
++            Err(why) => self.failed = why,
++        }
++    }
++
++    /// One tick of the watch: progress drained into the sheet, and the
++    /// finished run's thread put away. Whether anything the sheet shows
++    /// changed.
++    pub fn poll(&mut self) -> bool {
++        let mut changed = false;
++        if let Some(run) = &mut self.run {
++            while let Ok(progress) = run.progress.try_recv() {
++                changed = true;
++                match progress {
++                    crate::ai::AiProgress::Step(line) => self.log.push(line),
++                    crate::ai::AiProgress::Exporting(fraction) => self.exporting = fraction,
++                    crate::ai::AiProgress::Done(path) => {
++                        self.done = path;
++                        self.exporting = -1.0;
++                    }
++                    crate::ai::AiProgress::Failed(why) => {
++                        self.failed = why;
++                        self.exporting = -1.0;
++                    }
++                }
++            }
++            if run.finished() {
++                self.run = None;
++                changed = true;
++            }
++        }
++        changed
++    }
++
++    /// The timer feeding the sheet while a run goes.
++    fn watch(&mut self) {
++        self.timer.start(
++            slint::TimerMode::Repeated,
++            std::time::Duration::from_millis(300),
++            || {
++                crate::host::Shell::with(|shell, app| {
++                    if shell.studio.borrow_mut().ai.poll() {
++                        shell.studio.borrow().publish(&app, &shell.models);
++                    }
++                });
++            },
++        );
++    }
++
++    /// The sheet's picture of the state.
++    pub fn data(&self) -> AiData {
++        let model_of = |rows: &[String]| -> ModelRc<SharedString> {
++            Rc::new(VecModel::from(
++                rows.iter().map(SharedString::from).collect::<Vec<_>>(),
++            ))
++            .into()
++        };
++        AiData {
++            open: self.open,
++            busy: self.busy(),
++            prompt: SharedString::from(&self.prompt),
++            key: SharedString::from(&self.key),
++            model: SharedString::from(&self.model),
++            clips: model_of(&self.clips),
++            log: model_of(&self.log),
++            exporting: self.exporting,
++            done: SharedString::from(&self.done),
++            failed: SharedString::from(&self.failed),
++        }
++    }
++}
 diff --git a/src/crates/concat/src/studio/keyframes.rs b/src/crates/concat/src/studio/keyframes.rs
-index 64f0a73..da11de0 100644
+index 64f0a73fda26b3c99dc27e27e71edf0c4d90c678..da11de072a4d8843ada19e6855f078b6148546af 100644
 --- a/src/crates/concat/src/studio/keyframes.rs
 +++ b/src/crates/concat/src/studio/keyframes.rs
 @@ -2047,6 +2047,9 @@ impl Studio {
@@ -9781,7 +10313,7 @@ index 64f0a73..da11de0 100644
                      "clear-cache",
                      t("studio.clearProjectCache"),
 diff --git a/src/crates/concat/ui/app.slint b/src/crates/concat/ui/app.slint
-index 0276ce8..c231d46 100644
+index 0276ce81be5f35abd8f286554cae63396d29c4a0..c231d46ae441dd775487c214ec27bd87c8f10b05 100644
 --- a/src/crates/concat/ui/app.slint
 +++ b/src/crates/concat/ui/app.slint
 @@ -52,6 +52,7 @@ import {
@@ -9873,3 +10405,181 @@ index 0276ce8..c231d46 100644
      }
  
      // Declared last, and that is load-bearing: Slint paints siblings in
+diff --git a/src/crates/concat/ui/dialogs/ai.slint b/src/crates/concat/ui/dialogs/ai.slint
+new file mode 100644
+index 0000000000000000000000000000000000000000..d96cdcfe3076c3e6ef9d7b154b1771260fb87ab9
+--- /dev/null
++++ b/src/crates/concat/ui/dialogs/ai.slint
+@@ -0,0 +1,172 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// SPDX-FileCopyrightText: 2026 Green Wave Studio and Concat contributors
++
++import { Theme } from "../theme/theme.slint";
++import { Glyph } from "../icons.slint";
++import { ActionPair, Button, DialogRow, DialogSection, Field, Modal, Progress } from "../primitives/modal.slint";
++
++// AI edit: the user writes the video they want and picks their clips;
++// the agent makes and exports the edit (crates/concat/src/ai.rs). The
++// Gemini key is the user's own, kept in the app's preferences; it goes
++// only to Google, over HTTPS, when a run starts. Clips are file paths:
++// the picker is the platform's, so the engine never sees a content URI.
++//
++// The sheet's words are English for now: the AI's first users are the
++// studio's own, and every other sheet's strings come from the locale
++// files, which an entry per language would have to grow first.
++
++export struct AiData {
++    open: bool,
++    /// The run is working; editing and starting another are locked out.
++    busy: bool,
++    prompt: string,
++    /// The user's own Gemini key and model, seeded from the preferences.
++    key: string,
++    model: string,
++    /// The picked clips' paths.
++    clips: [string],
++    /// The log lines, newest last.
++    log: [string],
++    /// Export progress 0..1, or -1 when nothing is exporting.
++    exporting: float,
++    /// The finished export's path, or empty.
++    done: string,
++    /// Why the run ended early, or empty.
++    failed: string,
++}
++
++export component AiDialog inherits Modal {
++    in property <AiData> data;
++
++    callback prompt-edited(text: string);
++    callback key-edited(text: string);
++    callback model-edited(text: string);
++    callback pick-clips();
++    callback clear-clips();
++    callback run();
++    // Modal's own closed() is the close: the ActionPair's cancel and the
++    // scrim both raise it.
++
++    open: root.data.open;
++    title: "AI edit";
++    glyph: Glyph.wand;
++    surface-width: 480px;
++    dismissable: !root.data.busy;
++
++    VerticalLayout {
++        DialogSection {
++            first: true;
++            title: "The video";
++
++            DialogRow {
++                label: "Prompt";
++                Field {
++                    value: root.data.prompt;
++                    placeholder: "30 second reel of the trip with captions and upbeat music";
++                    edited(text) => { root.prompt-edited(text); }
++                }
++            }
++
++            DialogRow {
++                label: "Clips";
++                HorizontalLayout {
++                    spacing: 8px;
++                    Button {
++                        label: root.data.clips.length == 0 ? "Pick clips" : "{root.data.clips.length} clips - add more";
++                        enabled: !root.data.busy;
++                        clicked => { root.pick-clips(); }
++                    }
++                    if root.data.clips.length > 0 && !root.data.busy: Button {
++                        label: "Clear";
++                        clicked => { root.clear-clips(); }
++                    }
++                }
++            }
++        }
++
++        DialogSection {
++            title: "The key";
++
++            DialogRow {
++                label: "Gemini API key";
++                Field {
++                    value: root.data.key;
++                    placeholder: "free from Google AI Studio";
++                    secret: true;
++                    edited(text) => { root.key-edited(text); }
++                }
++            }
++
++            DialogRow {
++                label: "Model";
++                Field {
++                    value: root.data.model;
++                    placeholder: "gemini-3.5-flash";
++                    technical: true;
++                    edited(text) => { root.model-edited(text); }
++                }
++            }
++        }
++
++        if root.data.exporting >= 0: DialogSection {
++            title: "Exporting";
++            Progress {
++                value: root.data.exporting;
++            }
++        }
++
++        if root.data.log.length > 0: DialogSection {
++            title: "The work";
++            Rectangle {
++                background: Theme.well;
++                border-radius: 6px;
++                height: 140px;
++                clip: true;
++                Flickable {
++                    x: 8px;
++                    y: 6px;
++                    width: parent.width - 16px;
++                    height: parent.height - 12px;
++                    content-height: log-lines.preferred-height;
++
++                    log-lines := VerticalLayout {
++                        width: parent.width;
++                        for line[index] in root.data.log: Text {
++                            text: line;
++                            color: Theme.fg-dim;
++                            font-size: Theme.fs-sm;
++                            wrap: word-wrap;
++                        }
++                    }
++                }
++            }
++        }
++
++        if root.data.done != "": DialogSection {
++            title: "Done";
++            Text {
++                text: "Saved to: " + root.data.done;
++                color: Theme.accent;
++                wrap: word-wrap;
++            }
++        }
++
++        if root.data.failed != "": DialogSection {
++            title: "Could not finish";
++            Text {
++                text: root.data.failed;
++                color: Theme.danger;
++                wrap: word-wrap;
++            }
++        }
++
++        ActionPair {
++            action-label: root.data.busy ? "The AI is editing..." : "Make my video";
++            cancel-label: "Close";
++            action-enabled: !root.data.busy && root.data.prompt != "" && root.data.clips.length > 0 && root.data.key != "";
++            cancel-enabled: !root.data.busy;
++            act => { root.run(); }
++            cancel => { root.closed(); }
++        }
++    }
++}
