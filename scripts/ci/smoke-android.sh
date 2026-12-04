@@ -390,6 +390,29 @@ if [ -n "$export_clip" ]; then
   grep -E ' concat +: ([A-Za-z0-9_:]+: )?(smoke|export): ' "$out/concat.txt" | tail -n 30 || true
   echo
   echo "the app made a project of $(basename "$export_clip") and exported it, answering keys throughout; see $out/"
+  # GreenWave: best effort, never fails the run. Opens the smoke project's
+  # editor and saves screenshots of it (editor-*.png), so the screens can be
+  # looked at. The clip is removed first so the relaunch does not redo the export.
+  (
+    set +e
+    adb shell "rm -f /sdcard/Android/data/$package/files/smoke-export.* /sdcard/Android/media/$package/smoke-export.*" < /dev/null
+    sz=$(adb shell wm size < /dev/null | grep -o '[0-9]*x[0-9]*' | tail -n 1)
+    sw=${sz%x*}; sh=${sz#*x}
+    adb shell am force-stop "$package" < /dev/null
+    adb shell am start -W -n "$activity" < /dev/null > /dev/null 2>&1
+    sleep 10
+    adb exec-out screencap -p > "$out/editor-0-home.png" 2>/dev/null
+    adb shell input tap $((sw * 26 / 100)) $((sh * 56 / 100)) < /dev/null
+    sleep 12
+    adb exec-out screencap -p > "$out/editor-1.png" 2>/dev/null
+    adb shell input tap $((sw * 50 / 100)) $((sh * 38 / 100)) < /dev/null
+    sleep 3
+    adb exec-out screencap -p > "$out/editor-2-clip-selected.png" 2>/dev/null
+    adb shell input swipe $((sw * 70 / 100)) $((sh * 90 / 100)) $((sw * 20 / 100)) $((sh * 90 / 100)) 300 < /dev/null
+    sleep 2
+    adb exec-out screencap -p > "$out/editor-3-tools.png" 2>/dev/null
+    adb logcat -d -v threadtime 2>/dev/null | grep -E 'FATAL EXCEPTION|panicked at' | head -n 5 > "$out/editor-fatal.txt"
+  ) || true
   say "ok"
   exit 0
 fi
