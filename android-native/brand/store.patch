@@ -463,20 +463,90 @@ index 44b69fadf54769df1c68c99ac918719cbfe5f16c..600ec8e92bafb34a460299f452042d9b
                      IconAction(ConcatIcons.Settings, stringResource(R.string.common_settings), onSettings)
                  }
                  if (ui.fake) {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..22d27ccbfd699c96637f7d1f978b5094e55be98c
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt
+@@ -0,0 +1,63 @@
++package app.concat.editor.ui.settings
++
++import androidx.compose.foundation.background
++import app.concat.editor.ui.Palette
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextField
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++
++/** GreenWave: an offline help bot. Type a question, get the closest answers. No network, no account. */
++private class Faq(val question: String, val answer: String, val words: String)
++
++private val FAQS = listOf(
++    Faq("Video kahan save hota hai?", "Export ke baad video Movies/GreenWave folder me save hota hai. Gallery ya Files app me Movies > GreenWave kholo.", "save folder kahan export gallery movies location"),
++    Faq("Captions kaise lagayein?", "Edit me clip chuno, Captions kholo, speech model download karo (ek baar), language chuno aur Transcribe dabao. Review me galat words theek karke Place dabao.", "captions subtitle text speech transcribe"),
++    Faq("Hinglish captions kaise?", "Captions me Language me Hinglish chuno. Hindi bolne par words Roman letters me aayenge (jaise kya haal hai). Kuch spelling galat ho sakti hai, Review me theek kar lo.", "hinglish roman hindi captions language"),
++    Faq("Background kaise hataye (Remove BG)?", "Clip chuno, tool row me Remove BG dabao. Ye export ke time lagta hai, isliye preview me turant na dikhe to bhi export me aayega.", "background remove bg cutout green screen"),
++    Faq("LUT / filter kaise import karein?", "Clip chuno, Filters kholo aur sabse upar Import LUT dabao. Apni .cube file chuno, phir wo list me aa jayegi.", "lut cube filter import look colour color grade"),
++    Faq("Projects ka backup kaise lein?", "Settings me Backup and restore. Backup se Downloads me ek zip banta hai. Naye install par wahi zip Restore se wapas aa jata hai.", "backup restore projects zip new phone reinstall"),
++    Faq("AI edit kaise chalaye?", "AI edit ko apni free Gemini key chahiye. Key AI screen me daalo, phir prompt likho. Key kisi ko share mat karo.", "ai edit gemini key prompt"),
++    Faq("Export ki quality kaise badlein?", "Editor ke upar 1080P wale chip ko dabao aur resolution chuno, phir Export dabao.", "export quality resolution 1080 720 4k size"),
++    Faq("Update kaise karein?", "Naya APK GreenWave Store se download karke install karo. Purane app ke upar install hota hai, projects bane rehte hain (same key). Update se pehle Backup le lena achha rehta hai.", "update install apk new version store"),
++    Faq("App install nahi ho raha", "Pehle check karo ki purana GreenWave/Concat app kisi bhi clone ya second space me to nahi hai. Downloads se install karo, storage kam na ho.", "install not installed apk error"),
++    Faq("Text ya sticker kaise jodein?", "Neeche toolbar me Text ya Stickers dabao, timeline par wo clip ban jaata hai. Preview me ungli se hila sakte ho.", "text sticker add title overlay"),
++    Faq("Video ko kaatna / split karna", "Clip chuno, playhead sahi jagah rakho aur Edit me Split dabao. Kinare kheench kar trim bhi kar sakte ho.", "cut split trim delete duplicate"),
++)
++
++@Composable
++internal fun HelpRow() {
++    var query by remember { mutableStateOf("") }
++    var open by remember { mutableStateOf<String?>(null) }
++    val terms = query.lowercase().split(' ', ',', '?').filter { it.length > 1 }
++    val shown = if (terms.isEmpty()) FAQS else FAQS
++        .map { faq -> faq to terms.count { t -> faq.words.contains(t) || faq.question.lowercase().contains(t) || faq.answer.lowercase().contains(t) } }
++        .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
++    Column(
++        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.surface).padding(12.dp),
++        verticalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        Text("Help: apna sawal likho", color = Palette.muted, fontSize = 12.sp)
++        TextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, placeholder = { Text("jaise: captions, backup, export") })
++        if (shown.isEmpty()) Text("Is naam ka jawab nahi mila. Doosre shabd try karo.", color = Palette.muted, fontSize = 13.sp)
++        shown.forEach { faq ->
++            Column(Modifier.fillMaxWidth().clickable { open = if (open == faq.question) null else faq.question }.padding(vertical = 4.dp)) {
++                Text(faq.question, fontSize = 14.sp, color = Palette.text)
++                if (open == faq.question) Text(faq.answer, fontSize = 13.sp, color = Palette.muted, modifier = Modifier.padding(top = 4.dp))
++            }
++        }
++    }
++}
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
-index b69e168beffaff14e69c90c0bd5a4d0cd8905808..bc2f3ab853cda5564e31d6872abe537cd98af0ec 100644
+index b69e168beffaff14e69c90c0bd5a4d0cd8905808..d6c765f06ebca3cf10d67c67f2ec5d652901dbf8 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
-@@ -108,6 +108,8 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
+@@ -108,6 +108,9 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
              Modifier.fillMaxSize().padding(horizontal = 16.dp),
              verticalArrangement = Arrangement.spacedBy(8.dp),
          ) {
 +            item { Heading("Backup and restore") }
 +            item { BackupRow() }
++            item { HelpRow() }
              item { Heading(stringResource(R.string.settings_language)) }
              item { LanguageRow() }
              item { Heading(stringResource(R.string.phoneSettings_captionsModels)) }
-@@ -178,6 +180,64 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
+@@ -178,6 +181,64 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
      }
  }
  
