@@ -839,7 +839,7 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e859c42bbb
+index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c4959347f644
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 @@ -0,0 +1,397 @@
@@ -998,7 +998,7 @@ index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e8
 +        Text("A video editor made for your phone. Free, no watermark.", fontFamily = Body, fontSize = 16.sp, color = Ink3)
 +        Spacer(Modifier.weight(1f))
 +        Row(
-+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(20.dp)).background(Green).clickable(onClick = onNew),
++            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(Green).pressable(onNew),
 +            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
 +        ) {
 +            Text("+  New project", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
@@ -1093,15 +1093,15 @@ index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e8
 +    Column(Modifier.fillMaxSize().background(Dark).statusBarsPadding().navigationBarsPadding()) {
 +        // Top bar
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-+            Text("<", color = Color.White, fontSize = 24.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 14.dp))
++            Box(Modifier.size(44.dp).pressable(onBack), contentAlignment = Alignment.Center) { BackIcon() }
 +            Spacer(Modifier.weight(1f))
 +            Row(
-+                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).clickable { startExport() }.padding(horizontal = 20.dp),
++                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).pressable { startExport() }.padding(horizontal = 20.dp),
 +                verticalAlignment = Alignment.CenterVertically,
 +            ) { Text("Export", color = Color.White, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
 +        }
 +        // Preview
-+        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
++        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
 +            AndroidView(
 +                factory = { c -> PlayerView(c).apply {
 +                    this.player = player; useController = false
@@ -1115,22 +1115,22 @@ index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e8
 +                    if (exportText == "Exporting") LinearProgressIndicator(progress = { exportProgress }, color = Green, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
 +                    if (exported != null) Row {
 +                        Text("Share", color = Green, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-+                            modifier = Modifier.padding(top = 8.dp, end = 24.dp).clickable { share(ctx, exported!!) })
++                            modifier = Modifier.padding(top = 8.dp, end = 24.dp).pressable { share(ctx, exported!!) })
 +                        Text("Close", color = Color.White, fontFamily = Body, fontSize = 15.sp,
-+                            modifier = Modifier.padding(top = 8.dp).clickable { exportText = null })
++                            modifier = Modifier.padding(top = 8.dp).pressable { exportText = null })
 +                    }
 +                }
 +            }
 +        }
 +        // Transport
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-+            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp)
++            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp, fontFeatureSettings = "tnum")
 +            Spacer(Modifier.weight(1f))
 +            Box(
-+                Modifier.size(48.dp).clip(CircleShape).background(Green)
-+                    .clickable { if (player.isPlaying) player.pause() else { if (pos >= total - 50) seek(0); player.play() } },
++                Modifier.size(52.dp).clip(CircleShape).background(Green)
++                    .pressable { if (player.isPlaying) player.pause() else { if (pos >= total - 50) seek(0); player.play() } },
 +                contentAlignment = Alignment.Center,
-+            ) { Text(if (playing) "||" else ">", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
++            ) { PlayPauseIcon(playing) }
 +            Spacer(Modifier.weight(1f))
 +            Text("1080P", color = Ink3, fontFamily = Body, fontSize = 12.sp)
 +        }
@@ -1191,8 +1191,8 @@ index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e8
 +        value = withContext(Dispatchers.IO) { Probe.frame(ctx, c.uri, c.startMs)?.asImageBitmap() }
 +    }
 +    Box(
-+        Modifier.padding(top = 11.dp).width(w).height(64.dp).clip(RoundedCornerShape(8.dp)).background(DarkCard)
-+            .border(if (selected) 2.dp else 0.dp, if (selected) Green else Color.Transparent, RoundedCornerShape(8.dp))
++        Modifier.padding(top = 11.dp).width(w).height(64.dp).clip(RoundedCornerShape(12.dp)).background(DarkCard)
++            .border(if (selected) 2.dp else 0.dp, if (selected) Green else Color.Transparent, RoundedCornerShape(12.dp))
 +            .clickable(onClick = onClick),
 +    ) {
 +        val t = thumb
@@ -1207,7 +1207,7 @@ index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e8
 +@Composable
 +fun ToolChip(label: String, onClick: () -> Unit) {
 +    Box(
-+        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(DarkCard).clickable(onClick = onClick).padding(horizontal = 18.dp),
++        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(DarkCard).pressable(onClick).padding(horizontal = 18.dp),
 +        contentAlignment = Alignment.Center,
 +    ) { Text(label, color = Color.White, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
 +}
@@ -1300,6 +1300,70 @@ index 0000000000000000000000000000000000000000..8e40dc3f528a4febf949df167fc16e70
 +    val s = ms / 1000
 +    val tenth = (ms % 1000) / 100
 +    return "%d:%02d.%d".format(s / 60, s % 60, tenth)
++}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..927d64971dc0381247ec53dfa30231f7f2edd6b2
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
+@@ -0,0 +1,58 @@
++package studio.greenwave.editor
++
++import android.view.HapticFeedbackType
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.scale
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.StrokeCap
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.ui.unit.dp
++import androidx.compose.foundation.layout.size
++
++// Shape scale (one rule): actions are pills, cards 16, small chips 12.
++val RPill = 50
++val RCard = 16
++
++/** A tap that scales down a touch while pressed (a short spring) and ticks the haptics once. */
++@Composable
++fun Modifier.pressable(onClick: () -> Unit): Modifier {
++    val src = remember { MutableInteractionSource() }
++    val down by src.collectIsPressedAsState()
++    val s by animateFloatAsState(if (down) 0.96f else 1f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium), label = "press")
++    val haptic = LocalHapticFeedback.current
++    return this.scale(s).clickable(interactionSource = src, indication = null) {
++        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
++        onClick()
++    }
++}
++
++@Composable
++fun BackIcon(color: Color = Color.White) = Canvas(Modifier.size(22.dp)) {
++    val w = size.width; val h = size.height
++    val path = Path().apply { moveTo(w * 0.65f, h * 0.15f); lineTo(w * 0.3f, h * 0.5f); lineTo(w * 0.65f, h * 0.85f) }
++    drawPath(path, color, style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
++}
++
++@Composable
++fun PlayPauseIcon(playing: Boolean, color: Color = Color.White) = Canvas(Modifier.size(22.dp)) {
++    val w = size.width; val h = size.height
++    if (playing) {
++        drawRoundRect(color, Offset(w * 0.22f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
++        drawRoundRect(color, Offset(w * 0.60f, h * 0.15f), androidx.compose.ui.geometry.Size(w * 0.18f, h * 0.7f), androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
++    } else {
++        val path = Path().apply { moveTo(w * 0.3f, h * 0.12f); lineTo(w * 0.85f, h * 0.5f); lineTo(w * 0.3f, h * 0.88f); close() }
++        drawPath(path, color)
++    }
 +}
 diff --git a/android-native/gw-src/res/values/gw.xml b/android-native/gw-src/res/values/gw.xml
 new file mode 100644
