@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..11ff5ba84a63a6d07bbb98fba5294e422cbba36e
+index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07fa3fabba
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,488 @@
+@@ -0,0 +1,496 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -961,7 +961,15 @@ index 0000000000000000000000000000000000000000..11ff5ba84a63a6d07bbb98fba5294e42
 +    val scope = rememberCoroutineScope()
 +
 +    LaunchedEffect(smoke) {
-+        if (smoke != null) project = Project(java.util.UUID.randomUUID().toString(), "Smoke", listOf(smoke.copy(name = "Clip")), 0)
++        if (smoke != null) {
++            val pr = Project("smoke-project", "Smoke", listOf(smoke.copy(name = "Clip")), 0)
++            withContext(Dispatchers.IO) { store.save(pr) }
++            project = pr
++        } else if (BuildConfig.SMOKE && projects.isNotEmpty()) {
++            // CI's relaunch: reopen the saved project, which shows save and reopen work.
++            Log.i("concat", "smoke: reopened saved project ${projects.first().name} with ${projects.first().clips.size} clips")
++            project = projects.first()
++        }
 +    }
 +
 +    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
