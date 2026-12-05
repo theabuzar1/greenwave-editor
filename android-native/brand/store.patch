@@ -298,7 +298,7 @@ index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd
          if (_ui.value.loaded && _ui.value.error == null) return
          viewModelScope.launch {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
-index 8f49c1cd90c76ee645295061aaaef7fa35001543..dcb779b5f03f4cbc67238e5185af2b2a3e6ab036 100644
+index 8f49c1cd90c76ee645295061aaaef7fa35001543..1e05e057e5816fd8ddebaa34a9219abf7ef9beda 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
 @@ -115,7 +115,7 @@ private enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation,
@@ -347,8 +347,9 @@ index 8f49c1cd90c76ee645295061aaaef7fa35001543..dcb779b5f03f4cbc67238e5185af2b2a
              style = ConcatType.timecode,
              modifier = Modifier.weight(1f),
          )
+-        IconAction(if (playing) ConcatIcons.Pause else ConcatIcons.Play, stringResource(if (playing) R.string.previewPane_pause else R.string.previewPane_play), onPlay, enabled = duration > 0, size = 24.dp, box = 44.dp)
 +        IconAction(ConcatIcons.SkipBack, "Previous", onSkipBack, enabled = duration > 0, size = 20.dp, box = 40.dp)
-         IconAction(if (playing) ConcatIcons.Pause else ConcatIcons.Play, stringResource(if (playing) R.string.previewPane_pause else R.string.previewPane_play), onPlay, enabled = duration > 0, size = 24.dp, box = 44.dp)
++        IconAction(if (playing) ConcatIcons.Pause else ConcatIcons.Play, stringResource(if (playing) R.string.previewPane_pause else R.string.previewPane_play), onPlay, modifier = Modifier.background(ConcatColors.accent, androidx.compose.foundation.shape.CircleShape), tint = androidx.compose.ui.graphics.Color.White, enabled = duration > 0, size = 22.dp, box = 44.dp)
 +        IconAction(ConcatIcons.SkipForward, "Next", onSkipForward, enabled = duration > 0, size = 20.dp, box = 40.dp)
          Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
              if (keyframe != null) {
@@ -546,7 +547,7 @@ index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7
      ) {
          when {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
-index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..3394990cd28b5bcbd9685baa2b5591efcdf0ac9f 100644
+index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..9169fc66d789c819e3f509373f139f53c6daa525 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
 @@ -484,6 +484,18 @@ fun Timeline(
@@ -558,7 +559,7 @@ index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..3394990cd28b5bcbd9685baa2b5591ef
 +                val kinds = view.clips.filter { it.trackId == row.trackId }.map { it.kind }
 +                if (kinds.isEmpty()) continue
 +                val name = when {
-+                    row.main -> "Video"
++                    row.main -> "Main"
 +                    ClipKind.Audio in kinds -> "Audio"
 +                    ClipKind.Text in kinds -> "Text"
 +                    else -> "Overlay"
