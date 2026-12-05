@@ -92,6 +92,8 @@ done
 [ $# -eq 1 ] || usage
 apk=$1
 [ -f "$apk" ] || { echo "smoke: no APK at $apk" >&2; exit 2; }
+# GreenWave: a colourful clip with sound, so the editor shots show thumbnails and a waveform.
+if [ -n "$export_clip" ] && [ -f "$(dirname "$0")/smoke-clip.mp4" ]; then export_clip="$(dirname "$0")/smoke-clip.mp4"; fi
 if [ -n "$export_clip" ]; then
   [ -f "$export_clip" ] || { echo "smoke: no clip at $export_clip" >&2; exit 2; }
   [ -n "$wait_given" ] || wait_secs=300

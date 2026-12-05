@@ -205,6 +205,40 @@ index d5f893b6cd8275ddc9d24205e0116f422bcad8a0..e10ed0ba0cab192371c2da6b335b2b5a
      private fun publish(file: File, title: String): Uri {
          val resolver = context.contentResolver
          val values = ContentValues().apply {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt b/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
+index 007e74ff40cd2d71b58253950215d4ff826f4b99..bd59f1e6c8f575fd2b1a2b41e154e89bd21552e4 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
+@@ -257,12 +257,14 @@ fun ToolButton(
+     active: Boolean = false,
+     enabled: Boolean = true,
+     width: Dp = 64.dp,
++    pill: Boolean = false,
+ ) {
+     Column(
+         modifier
+             .widthIn(min = width)
+             .fillMaxHeight()
+             .clip(RoundedCornerShape(Radii.md))
++            .then(if (pill) Modifier.background(ConcatColors.accent) else Modifier)
+             .clickable(
+                 interactionSource = remember { MutableInteractionSource() },
+                 indication = ripple(bounded = true, color = ConcatColors.accent),
+@@ -275,12 +277,12 @@ fun ToolButton(
+         horizontalAlignment = Alignment.CenterHorizontally,
+         verticalArrangement = Arrangement.Center,
+     ) {
+-        ConcatIcon(icon, tint = if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
++        ConcatIcon(icon, tint = if (pill) Color.White else if (active) ConcatColors.accent else ConcatColors.fg, size = 24.dp)
+         Spacer(Modifier.height(6.dp))
+         Text(
+             label,
+             style = ConcatType.caption,
+-            color = if (active) ConcatColors.accent else ConcatColors.fgMuted,
++            color = if (pill) Color.White else if (active) ConcatColors.accent else ConcatColors.fgMuted,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+         )
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
 index 9276754573ff811f4c61005984db7c9fefd5c203..a4bb080da4026fee538c8fa374366f46ffef877a 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
@@ -264,9 +298,18 @@ index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd
          if (_ui.value.loaded && _ui.value.error == null) return
          viewModelScope.launch {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
-index 8f49c1cd90c76ee645295061aaaef7fa35001543..64959ace0880944254140607a94fa9fa05b2e773 100644
+index 8f49c1cd90c76ee645295061aaaef7fa35001543..dcb779b5f03f4cbc67238e5185af2b2a3e6ab036 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
+@@ -115,7 +115,7 @@ private enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation,
+ private val CLIP_PANELS = setOf(Panel.Speed, Panel.Volume, Panel.Opacity, Panel.Fade, Panel.Crop, Panel.Mask, Panel.Animation, Panel.TextEdit, Panel.Effects, Panel.Filters)
+ 
+ /** One tool of the bottom toolbar. */
+-private class Tool(val icon: ImageVector, val label: String, val enabled: Boolean = true, val active: Boolean = false, val onClick: () -> Unit)
++private class Tool(val icon: ImageVector, val label: String, val enabled: Boolean = true, val active: Boolean = false, val pill: Boolean = false, val onClick: () -> Unit)
+ 
+ /**
+  * The editor: a top bar, the preview (at most about 42% of
 @@ -264,7 +264,7 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
                      val roomW = maxWidth - 24.dp
                      val roomH = maxHeight
@@ -276,7 +319,59 @@ index 8f49c1cd90c76ee645295061aaaef7fa35001543..64959ace0880944254140607a94fa9fa
                          PreviewSurface(model, Modifier.fillMaxSize())
                          if (ui.previewSlower) SlowerPreviewNote(Modifier.align(Alignment.BottomCenter))
                          PreviewOverlay(
-@@ -692,6 +692,7 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
+@@ -312,6 +312,14 @@ fun EditorScreen(path: String, session: Int, onClosed: () -> Unit, startTool: St
+                 },
+                 fullscreen = fullscreen,
+                 onPlay = model::togglePlay,
++                onSkipBack = {
++                    val marks = (view?.clips.orEmpty().flatMap { listOf(it.start, it.end) } + 0.0).distinct().sorted()
++                    model.scrubTo(marks.lastOrNull { it < ui.position - 0.05 } ?: 0.0)
++                },
++                onSkipForward = {
++                    val marks = (view?.clips.orEmpty().flatMap { listOf(it.start, it.end) } + (view?.duration ?: 0.0)).distinct().sorted()
++                    model.scrubTo(marks.firstOrNull { it > ui.position + 0.05 } ?: (view?.duration ?: 0.0))
++                },
+                 onUndo = model::undo,
+                 onRedo = model::redo,
+                 onKeyframe = model::toggleKeyframe,
+@@ -529,6 +537,8 @@ private fun Transport(
+     keyframe: Boolean?,
+     fullscreen: Boolean,
+     onPlay: () -> Unit,
++    onSkipBack: () -> Unit,
++    onSkipForward: () -> Unit,
+     onUndo: () -> Unit,
+     onRedo: () -> Unit,
+     onKeyframe: () -> Unit,
+@@ -546,7 +556,9 @@ private fun Transport(
+             style = ConcatType.timecode,
+             modifier = Modifier.weight(1f),
+         )
++        IconAction(ConcatIcons.SkipBack, "Previous", onSkipBack, enabled = duration > 0, size = 20.dp, box = 40.dp)
+         IconAction(if (playing) ConcatIcons.Pause else ConcatIcons.Play, stringResource(if (playing) R.string.previewPane_pause else R.string.previewPane_play), onPlay, enabled = duration > 0, size = 24.dp, box = 44.dp)
++        IconAction(ConcatIcons.SkipForward, "Next", onSkipForward, enabled = duration > 0, size = 20.dp, box = 40.dp)
+         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+             if (keyframe != null) {
+                 IconAction(
+@@ -588,7 +600,7 @@ private fun Toolbar(tools: List<Tool>, key: String) {
+                         Box(Modifier.width(1.dp).height(32.dp).background(ConcatColors.lineStrong))
+                         Spacer(Modifier.width(Spacing.xs))
+                     } else {
+-                        ToolButton(tool.icon, tool.label, tool.onClick, active = tool.active, enabled = tool.enabled)
++                        ToolButton(tool.icon, tool.label, tool.onClick, active = tool.active, enabled = tool.enabled, pill = tool.pill)
+                     }
+                 }
+             }
+@@ -624,7 +636,7 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
+     if (selected == null) {
+         return when (menu) {
+             Menu.Root -> listOf(
+-                Tool(ConcatIcons.Razor, stringResource(R.string.titleBar_edit), onClick = a.selectMain),
++                Tool(ConcatIcons.Razor, stringResource(R.string.titleBar_edit), pill = true, onClick = a.selectMain),
+                 Tool(ConcatIcons.Music, stringResource(R.string.common_audio)) { a.setMenu(Menu.Audio) },
+                 Tool(ConcatIcons.TextMark, stringResource(R.string.common_text)) { a.setMenu(Menu.Text) },
+                 Tool(ConcatIcons.Sticker, stringResource(R.string.mediaPane_stickers), active = panel == Panel.Stickers, onClick = open(Panel.Stickers)),
+@@ -692,6 +704,7 @@ private fun toolsFor(selected: Clip?, menu: Menu, mainTrackId: String?, panel: P
          if (selected.placeable) add(Tool(ConcatIcons.Wand, stringResource(R.string.phoneClipLook_animation), active = panel == Panel.Animation, onClick = open(Panel.Animation)))
          if (picture) add(Tool(ConcatIcons.Frame, stringResource(R.string.clipInspector_crop), active = panel == Panel.Crop, onClick = open(Panel.Crop)))
          if (picture) add(Tool(ConcatIcons.MaskCircle, stringResource(R.string.mask_title), active = panel == Panel.Mask, onClick = open(Panel.Mask)))
@@ -450,6 +545,29 @@ index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7
          padding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.xs),
      ) {
          when {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
+index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..3394990cd28b5bcbd9685baa2b5591efcdf0ac9f 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
+@@ -484,6 +484,18 @@ fun Timeline(
+                 }
+             }
+             if (main != null) drawMainExtras(measurer, words, glyphs, media, view, main, selected, cover, ::x)
++            // GreenWave: each lane says what it holds, in a small tag at its left edge.
++            for (row in layout.rows) {
++                val kinds = view.clips.filter { it.trackId == row.trackId }.map { it.kind }
++                if (kinds.isEmpty()) continue
++                val name = when {
++                    row.main -> "Video"
++                    ClipKind.Audio in kinds -> "Audio"
++                    ClipKind.Text in kinds -> "Text"
++                    else -> "Overlay"
++                }
++                drawBadge(measurer, name, Offset(4.dp.toPx(), row.top + 3.dp.toPx()), Color.Black.copy(alpha = 0.45f))
++            }
+ 
+             // The selection: a thick lime frame and chunky white handles.
+             val chosen = view.clip(selected)
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 index 44b69fadf54769df1c68c99ac918719cbfe5f16c..600ec8e92bafb34a460299f452042d9b23cb0fa8 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
