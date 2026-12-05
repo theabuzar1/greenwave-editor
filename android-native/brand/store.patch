@@ -1513,19 +1513,6 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +        <item name="android:windowLightStatusBar">true</item>
 +    </style>
 +</resources>
-diff --git a/src/Cargo.lock b/src/Cargo.lock
-index 65b50aedb6d8c4f3d1221922fa0328c52f1db31c..5e06244ca31cfe7290d0d619fef04aff8907242d 100644
---- a/src/Cargo.lock
-+++ b/src/Cargo.lock
-@@ -1152,7 +1152,7 @@ dependencies = [
- 
- [[package]]
- name = "concat"
--version = "0.3.1"
-+version = "0.3.2"
- dependencies = [
-  "concat-agent",
-  "concat-api",
 diff --git a/src/Cargo.toml b/src/Cargo.toml
 index d7ffe2f7feb454024577a04e94528c4ca32d4314..9faf40d655a8c4ce7cc313b0ed9ced834ddc3bb5 100644
 --- a/src/Cargo.toml
