@@ -205,6 +205,48 @@ index d5f893b6cd8275ddc9d24205e0116f422bcad8a0..e10ed0ba0cab192371c2da6b335b2b5a
      private fun publish(file: File, title: String): Uri {
          val resolver = context.contentResolver
          val values = ContentValues().apply {
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
+index 9276754573ff811f4c61005984db7c9fefd5c203..a4bb080da4026fee538c8fa374366f46ffef877a 100644
+--- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
+@@ -86,7 +86,7 @@ import org.json.JSONObject
+ val CAPTION_LANGUAGES: List<Pair<String?, Int>> = listOf(
+     null to R.string.common_auto, "en" to R.string.phoneCaptions_english, "es" to R.string.speech_spanish, "fr" to R.string.speech_french,
+     "de" to R.string.phoneCaptions_german, "pt" to R.string.speech_portuguese, "it" to R.string.speech_italian, "nl" to R.string.phoneCaptions_dutch,
+-    "ar" to R.string.phoneCaptions_arabic, "hi" to R.string.speech_hindi, "ur" to R.string.phoneCaptions_urdu, "tr" to R.string.phoneCaptions_turkish,
++    "ar" to R.string.phoneCaptions_arabic, "hi" to R.string.speech_hindi, "hinglish" to R.string.speech_hindi, "ur" to R.string.phoneCaptions_urdu, "tr" to R.string.phoneCaptions_turkish,
+     "ru" to R.string.phoneCaptions_russian, "ja" to R.string.speech_japanese, "ko" to R.string.phoneCaptions_korean, "zh" to R.string.speech_chinese,
+ )
+ 
+@@ -154,7 +154,9 @@ class CaptionsViewModel(application: Application, private val path: String) : An
+             "captions.progress" -> _ui.update { it.copy(stage = event.optString("stage"), fraction = event.optDouble("fraction", 0.0).toFloat()) }
+             "captions.done" -> {
+                 tracker.stop()
+-                val segments = CaptionSegment.list(event.optJSONArray("segments"))
++                val segments = CaptionSegment.list(event.optJSONArray("segments")).let { list ->
++                    if (_ui.value.language == "hinglish") list.map { it.copy(text = Hinglish.romanize(it.text)) } else list
++                }
+                 _ui.update {
+                     it.copy(
+                         step = if (segments.isEmpty()) CaptionsStep.Setup else CaptionsStep.Review,
+@@ -187,7 +189,7 @@ class CaptionsViewModel(application: Application, private val path: String) : An
+         tracker.expect()
+         viewModelScope.launch {
+             try {
+-                tracker.start(api.captionsTranscribe(path, clip, model, now.language))
++                tracker.start(api.captionsTranscribe(path, clip, model, if (now.language == "hinglish") "hi" else now.language))
+             } catch (error: CancellationException) {
+                 throw error
+             } catch (error: Exception) {
+@@ -285,7 +287,7 @@ fun CaptionsSheet(captions: CaptionsViewModel, editor: EditorViewModel, preferCl
+                     val englishOnly = models.info.transcribers.firstOrNull { it.id == ui.model }?.englishOnly == true
+                     if (!englishOnly) {
+                         SectionLabel(stringResource(R.string.common_language))
+-                        ChoiceChips(CAPTION_LANGUAGES, CAPTION_LANGUAGES.first { it.first == ui.language }, { stringResource(it.second) }) {
++                        ChoiceChips(CAPTION_LANGUAGES, CAPTION_LANGUAGES.first { it.first == ui.language }, { if (it.first == "hinglish") "Hinglish" else stringResource(it.second) }) {
+                             captions.chooseLanguage(it.first)
+                         }
+                     }
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
 index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd1437aadf 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
@@ -261,6 +303,108 @@ index 9c0e85c9976c28186ad8c985c2b5a8cb035719ce..02240929aee308d1efb997e01177581f
      fun toggleMute() {
          val clip = selectedClip() ?: return
          change(t(if (clip.muted) R.string.phoneEditor_unmute else R.string.studio_mute)) { apply(Commands.updateClip(clip.id, JSONObject().put("muted", !clip.muted))) }
+diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..b27ffcd2078eda23bd5355e6cbbc6d16c05b463a
+--- /dev/null
++++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt
+@@ -0,0 +1,96 @@
++package app.concat.editor.ui.editor
++
++/**
++ * GreenWave: Hinglish captions. The speech model writes Hindi in Devanagari;
++ * this turns it into the Roman letters people type in chats ("kya haal hai").
++ * Rule based and offline. Words already in Roman letters pass through as they are.
++ */
++object Hinglish {
++    private val independent = mapOf(
++        'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee", 'उ' to "u", 'ऊ' to "oo", 'ऋ' to "ri",
++        'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au", 'ऑ' to "o",
++    )
++    private val matra = mapOf(
++        'ा' to "aa", 'ि' to "i", 'ी' to "ee", 'ु' to "u", 'ू' to "oo", 'ृ' to "ri",
++        'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ॉ' to "o",
++    )
++    private val consonant = mapOf(
++        'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n",
++        'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
++        'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n",
++        'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
++        'प' to "p", 'फ' to "f", 'ब' to "b", 'भ' to "bh", 'म' to "m",
++        'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh", 'ष' to "sh", 'स' to "s", 'ह' to "h",
++        '\u095C' to "r", '\u095D' to "rh", '\u0958' to "q", '\u0959' to "kh", '\u095A' to "g", '\u095B' to "z", '\u095E' to "f",
++    )
++    private const val VIRAMA = '्'
++    private const val NUKTA = '़'
++    private val digits = mapOf('०' to '0', '१' to '1', '२' to '2', '३' to '3', '४' to '4', '५' to '5', '६' to '6', '७' to '7', '८' to '8', '९' to '9')
++
++    private fun isDevanagari(c: Char) = c in '\u0900'..'\u097F'
++
++    /** The text with its Devanagari words written in Roman letters. */
++    fun romanize(text: String): String {
++        if (text.none(::isDevanagari)) return text
++        val out = StringBuilder()
++        val word = StringBuilder()
++        fun flush() {
++            if (word.isNotEmpty()) { out.append(word(word.toString())); word.clear() }
++        }
++        for (c in text) {
++            if (isDevanagari(c) && c != '।' && c != '॥') word.append(c)
++            else { flush(); out.append(if (c == '।' || c == '॥') '.' else c) }
++        }
++        flush()
++        return out.toString()
++    }
++
++    private fun compose(w: String): String = w
++        .replace("\u0921\u093C", "\u095C").replace("\u0922\u093C", "\u095D").replace("\u0915\u093C", "\u0958")
++        .replace("\u0916\u093C", "\u0959").replace("\u0917\u093C", "\u095A").replace("\u091C\u093C", "\u095B")
++        .replace("\u092B\u093C", "\u095E").replace("\u0928\u093C", "\u0928").replace("\u0930\u093C", "\u0930")
++
++    private fun word(raw: String): String {
++        val w = compose(raw)
++        // Units: each is roman text plus whether it ends in an inherent "a" that may drop.
++        val parts = ArrayList<Pair<String, Boolean>>()
++        var i = 0
++        while (i < w.length) {
++            val c = w[i]
++            when {
++                c in digits -> parts += digits.getValue(c).toString() to false
++                c in independent -> parts += independent.getValue(c) to false
++                c == 'ं' || c == 'ँ' -> parts += "n" to false
++                c == 'ः' -> parts += "h" to false
++                c in consonant -> {
++                    val base = consonant.getValue(c)
++                    val next = w.getOrNull(i + 1)
++                    when {
++                        next == VIRAMA -> { parts += base to false; i++ }
++                        next != null && next in matra -> { parts += (base + matra.getValue(next)) to false; i++ }
++                        else -> parts += (base + "a") to true
++                    }
++                }
++                c in matra -> parts += matra.getValue(c) to false
++                c == NUKTA || c == VIRAMA -> {}
++                else -> parts += c.toString() to false
++            }
++            i++
++        }
++        // Schwa: the last "a" of a word is silent; a medial one between two consonant sounds also drops.
++        if (parts.isNotEmpty() && parts.last().second && parts.size > 1) {
++            parts[parts.size - 1] = parts.last().first.removeSuffix("a") to false
++        }
++        for (k in 1 until parts.size - 1) {
++            val (text, inherent) = parts[k]
++            val after = parts[k + 1].first
++            val before = parts[k - 1]
++            if (inherent && after.any { it in "aeiou" } && !startsWithVowel(after) && before.first.any { it in "aeiou" }) {
++                parts[k] = text.removeSuffix("a") to false
++            }
++        }
++        return parts.joinToString("") { it.first }
++    }
++
++    private fun startsWithVowel(s: String) = s.first() in "aeiou"
++}
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
 index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7e508782a 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
