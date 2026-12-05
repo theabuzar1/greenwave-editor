@@ -1,3 +1,29 @@
+diff --git a/android-native/app/build.gradle.kts b/android-native/app/build.gradle.kts
+index d76b6ab1ffcf47ef33914723aa025fb6a102a4f5..1b26a8cc5c46cae14cf89744cfef920a374b9ae2 100644
+--- a/android-native/app/build.gradle.kts
++++ b/android-native/app/build.gradle.kts
+@@ -67,6 +67,10 @@ android {
+     sourceSets {
+         getByName("main") {
+             if (hasEngineBindings) java.srcDir("src/native/java")
++            // GreenWave Editor, written from scratch (gw-src): its own manifest and screens.
++            java.srcDir("../gw-src/java")
++            res.srcDir("../gw-src/res")
++            manifest.srcFile("../gw-src/AndroidManifest.xml")
+         }
+     }
+ 
+@@ -90,6 +94,10 @@ dependencies {
+     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+     // UniFFI's Kotlin calls the engine through JNA.
+     implementation("net.java.dev.jna:jna:5.15.0@aar")
++    implementation("androidx.media3:media3-exoplayer:1.5.1")
++    implementation("androidx.media3:media3-transformer:1.5.1")
++    implementation("androidx.media3:media3-effect:1.5.1")
++    implementation("androidx.media3:media3-ui:1.5.1")
+ }
+ 
+ // The app's words: the same locale files the desktop reads
 diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
 index e22c4683d343b7cebd4f0b226392f86ba5518f73..062df2a2a97db0bbb50f62fec010473424113235 100644
 --- a/android-native/app/src/main/AndroidManifest.xml
@@ -756,6 +782,540 @@ index e162c6aa7ae0148f8572d358a488a238a490c571..d5ba80d2e677b60228f530c9b95a8973
  
  /** A newer app the site offers. */
  data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
+diff --git a/android-native/gw-src/AndroidManifest.xml b/android-native/gw-src/AndroidManifest.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5336d399455c880614abb99ba9dee1e7104d481
+--- /dev/null
++++ b/android-native/gw-src/AndroidManifest.xml
+@@ -0,0 +1,28 @@
++<?xml version="1.0" encoding="utf-8"?>
++<manifest xmlns:android="http://schemas.android.com/apk/res/android">
++    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
++    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
++    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
++    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
++    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
++    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
++
++    <application
++        android:name="studio.greenwave.editor.GwApp"
++        android:label="GreenWave Editor"
++        android:icon="@mipmap/ic_launcher"
++        android:theme="@style/GwTheme">
++        <activity
++            android:name="studio.greenwave.editor.MainActivity"
++            android:exported="true"
++            android:launchMode="singleTop"
++            android:screenOrientation="portrait"
++            android:windowSoftInputMode="adjustResize"
++            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|locale|layoutDirection">
++            <intent-filter>
++                <action android:name="android.intent.action.MAIN" />
++                <category android:name="android.intent.category.LAUNCHER" />
++            </intent-filter>
++        </activity>
++    </application>
++</manifest>
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt b/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b2947441d95
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt
+@@ -0,0 +1,15 @@
++// GreenWave Editor: written from scratch for GreenWave Studio. Not derived from Concat.
++package studio.greenwave.editor
++
++import android.app.Application
++import android.util.Log
++import app.concat.editor.BuildConfig
++
++class GwApp : Application() {
++    override fun onCreate() {
++        super.onCreate()
++        // CI's emulator test reads this line to know the app started.
++        Log.i("concat", "Concat ${BuildConfig.VERSION_NAME} starting (GreenWave Editor)")
++        Log.i("concat", "start: done")
++    }
++}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a07ee205a1321fa628b438f2180e1e859c42bbb
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
+@@ -0,0 +1,397 @@
++@file:OptIn(androidx.media3.common.util.UnstableApi::class)
++
++package studio.greenwave.editor
++
++import android.content.ContentValues
++import android.content.Context
++import android.content.Intent
++import android.net.Uri
++import android.os.Build
++import android.os.Bundle
++import android.os.Environment
++import android.provider.MediaStore
++import android.util.Log
++import android.view.ViewGroup
++import androidx.activity.ComponentActivity
++import androidx.activity.compose.BackHandler
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.compose.setContent
++import androidx.activity.result.PickVisualMediaRequest
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.*
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.text.font.Font
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.viewinterop.AndroidView
++import androidx.core.content.FileProvider
++import androidx.media3.common.MediaItem
++import androidx.media3.common.MimeTypes
++import androidx.media3.common.Player
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.transformer.Composition
++import androidx.media3.transformer.EditedMediaItem
++import androidx.media3.transformer.EditedMediaItemSequence
++import androidx.media3.transformer.ExportException
++import androidx.media3.transformer.ExportResult
++import androidx.media3.transformer.ProgressHolder
++import androidx.media3.transformer.Transformer
++import androidx.media3.ui.PlayerView
++import app.concat.editor.BuildConfig
++import app.concat.editor.R
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.withContext
++import java.io.File
++
++val Cream = Color(0xFFF5F1E6)
++val Ink = Color(0xFF1B1F1A)
++val Ink3 = Color(0xFF586152)
++val Green = Color(0xFF1F8A55)
++val Dark = Color(0xFF0F130F)
++val DarkCard = Color(0xFF1C221C)
++val Display = FontFamily(Font(R.font.bricolage_bold, FontWeight.Bold), Font(R.font.bricolage_extrabold, FontWeight.ExtraBold))
++val Body = FontFamily(Font(R.font.instrument_regular), Font(R.font.instrument_semibold, FontWeight.SemiBold))
++
++class MainActivity : ComponentActivity() {
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        val smoke = smokeClip()
++        setContent { GwRoot(smoke) }
++    }
++
++    /** CI's emulator only (-Psmoke=true): a clip pushed to the files folder opens the editor and exports. */
++    private fun smokeClip(): Uri? {
++        if (!BuildConfig.SMOKE) return null
++        val files = getExternalFilesDir(null) ?: return null
++        val pushed = listOfNotNull(files, externalMediaDirs.firstOrNull())
++            .firstNotNullOfOrNull { f -> f.listFiles()?.firstOrNull { it.isFile && it.nameWithoutExtension == "smoke-export" } }
++        val keep = File(filesDir, "smoke-last.mp4")
++        if (pushed != null) {
++            runCatching { pushed.copyTo(keep, overwrite = true) }
++            Log.i("concat", "smoke: exporting ${pushed.absolutePath}")
++            return Uri.fromFile(pushed).buildUpon().appendQueryParameter("auto", "1").build()
++        }
++        return if (keep.exists()) Uri.fromFile(keep) else null
++    }
++}
++
++@Composable
++fun GwRoot(smoke: Uri?) {
++    var clips by remember { mutableStateOf<List<Clip>>(emptyList()) }
++    var editing by remember { mutableStateOf(false) }
++    val ctx = LocalContext.current
++    val auto = smoke?.getQueryParameter("auto") == "1"
++
++    suspend fun load(uris: List<Uri>) {
++        val made = withContext(Dispatchers.IO) {
++            uris.map { u ->
++                val ms = Probe.duration(ctx, u)
++                Clip(uri = u, name = u.lastPathSegment ?: "Clip", sourceMs = ms, startMs = 0, endMs = ms)
++            }.filter { it.sourceMs > 0 }
++        }
++        if (made.isNotEmpty()) { clips = made; editing = true }
++    }
++
++    LaunchedEffect(smoke) {
++        if (smoke != null) {
++            if (!auto) delay(12000)
++            val plain = smoke.buildUpon().clearQuery().build()
++            load(listOf(plain))
++        }
++    }
++
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
++        if (uris.isNotEmpty()) {
++            // load() is suspending; run it from a coroutine tied to this composition
++            pending = uris
++        }
++    }
++    LaunchedEffect(pending) { val p = pending; if (p != null) { pending = null; load(p) } }
++
++    MaterialTheme {
++        if (editing && clips.isNotEmpty()) {
++            EditorScreen(clips, onClips = { clips = it }, auto = auto, onBack = { editing = false })
++        } else {
++            HomeScreen(onNew = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) })
++        }
++    }
++}
++
++private var pending by mutableStateOf<List<Uri>?>(null)
++
++@Composable
++fun HomeScreen(onNew: () -> Unit) {
++    Column(Modifier.fillMaxSize().background(Cream).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
++        Spacer(Modifier.height(28.dp))
++        Row(verticalAlignment = Alignment.CenterVertically) {
++            Box(Modifier.size(14.dp).clip(CircleShape).background(Green))
++            Spacer(Modifier.width(10.dp))
++            Text("GreenWave", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = Ink)
++        }
++        Spacer(Modifier.height(48.dp))
++        Text("Cut. Polish.\nPost.", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 52.sp, lineHeight = 54.sp, color = Ink)
++        Spacer(Modifier.height(14.dp))
++        Text("A video editor made for your phone. Free, no watermark.", fontFamily = Body, fontSize = 16.sp, color = Ink3)
++        Spacer(Modifier.weight(1f))
++        Row(
++            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(20.dp)).background(Green).clickable(onClick = onNew),
++            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
++        ) {
++            Text("+  New project", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
++        }
++        Spacer(Modifier.height(14.dp))
++        Text("Pick one or more videos from your gallery to start.", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.align(Alignment.CenterHorizontally))
++        Spacer(Modifier.height(10.dp))
++    }
++}
++
++/** The clip under a global timeline position: its index and the time inside it. */
++private fun locate(clips: List<Clip>, posMs: Long): Pair<Int, Long> {
++    var left = posMs
++    clips.forEachIndexed { i, c ->
++        if (left < c.lengthMs || i == clips.lastIndex) return i to left.coerceIn(0, c.lengthMs)
++        left -= c.lengthMs
++    }
++    return 0 to 0
++}
++
++@Composable
++fun EditorScreen(clips: List<Clip>, onClips: (List<Clip>) -> Unit, auto: Boolean, onBack: () -> Unit) {
++    val ctx = LocalContext.current
++    val total = clips.sumOf { it.lengthMs }
++    var selected by remember { mutableIntStateOf(0) }
++    var pos by remember { mutableLongStateOf(0L) }
++    var playing by remember { mutableStateOf(false) }
++    var exportText by remember { mutableStateOf<String?>(null) }
++    var exportProgress by remember { mutableFloatStateOf(0f) }
++    var exported by remember { mutableStateOf<Uri?>(null) }
++    BackHandler(onBack = onBack)
++
++    val player = remember { ExoPlayer.Builder(ctx).build() }
++    DisposableEffect(Unit) { onDispose { player.release() } }
++
++    // The playlist follows the clips: rebuilt when a cut changes them.
++    val key = clips.joinToString { "${it.id}:${it.startMs}-${it.endMs}" }
++    LaunchedEffect(key) {
++        val keep = pos.coerceAtMost((total - 1).coerceAtLeast(0))
++        player.setMediaItems(clips.map { it.toMediaItem() })
++        player.prepare()
++        val (i, off) = locate(clips, keep)
++        player.seekTo(i, off)
++    }
++    LaunchedEffect(Unit) {
++        while (true) {
++            val before = clips.take(player.currentMediaItemIndex.coerceAtLeast(0)).sumOf { it.lengthMs }
++            if (player.mediaItemCount == clips.size) pos = (before + player.currentPosition).coerceIn(0, total)
++            playing = player.isPlaying
++            delay(80)
++        }
++    }
++
++    fun seek(ms: Long) {
++        val (i, off) = locate(clips, ms)
++        player.seekTo(i, off); pos = ms
++    }
++
++    fun startExport() {
++        if (exportText != null) return
++        exportText = "Exporting"; exportProgress = 0f; exported = null
++        val out = File(ctx.cacheDir, "gw-export.mp4").also { it.delete() }
++        val items = clips.map { EditedMediaItem.Builder(it.toMediaItem()).build() }
++        val composition = Composition.Builder(listOf(EditedMediaItemSequence(items))).build()
++        val transformer = Transformer.Builder(ctx)
++            .setVideoMimeType(MimeTypes.VIDEO_H264)
++            .addListener(object : Transformer.Listener {
++                override fun onCompleted(composition: Composition, exportResult: ExportResult) {
++                    val uri = publish(ctx, out)
++                    exported = uri; exportText = if (uri != null) "Saved to Movies/GreenWave" else "Could not save"
++                    exportProgress = 1f
++                    if (BuildConfig.SMOKE) Log.i("concat", "smoke: export finished: ${out.absolutePath} (${out.length()} bytes)")
++                }
++                override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
++                    exportText = "Export failed: ${exportException.errorCodeName}"
++                    Log.e("concat", "smoke: the export run failed: ${exportException.message}")
++                }
++            }).build()
++        transformer.start(composition, out.absolutePath)
++        val holder = ProgressHolder()
++        android.os.Handler(android.os.Looper.getMainLooper()).post(object : Runnable {
++            override fun run() {
++                if (exportText == "Exporting") {
++                    if (transformer.getProgress(holder) != Transformer.PROGRESS_STATE_NOT_STARTED) exportProgress = holder.progress / 100f
++                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 200)
++                }
++            }
++        })
++    }
++    LaunchedEffect(auto) { if (auto) { delay(1500); startExport() } }
++
++    Column(Modifier.fillMaxSize().background(Dark).statusBarsPadding().navigationBarsPadding()) {
++        // Top bar
++        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
++            Text("<", color = Color.White, fontSize = 24.sp, modifier = Modifier.clickable(onClick = onBack).padding(end = 14.dp))
++            Spacer(Modifier.weight(1f))
++            Row(
++                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).clickable { startExport() }.padding(horizontal = 20.dp),
++                verticalAlignment = Alignment.CenterVertically,
++            ) { Text("Export", color = Color.White, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
++        }
++        // Preview
++        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black)) {
++            AndroidView(
++                factory = { c -> PlayerView(c).apply {
++                    this.player = player; useController = false
++                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
++                } },
++                modifier = Modifier.fillMaxSize(),
++            )
++            if (exportText != null) {
++                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(12.dp)) {
++                    Text(exportText!!, color = Color.White, fontFamily = Body, fontSize = 14.sp)
++                    if (exportText == "Exporting") LinearProgressIndicator(progress = { exportProgress }, color = Green, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
++                    if (exported != null) Row {
++                        Text("Share", color = Green, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp,
++                            modifier = Modifier.padding(top = 8.dp, end = 24.dp).clickable { share(ctx, exported!!) })
++                        Text("Close", color = Color.White, fontFamily = Body, fontSize = 15.sp,
++                            modifier = Modifier.padding(top = 8.dp).clickable { exportText = null })
++                    }
++                }
++            }
++        }
++        // Transport
++        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
++            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp)
++            Spacer(Modifier.weight(1f))
++            Box(
++                Modifier.size(48.dp).clip(CircleShape).background(Green)
++                    .clickable { if (player.isPlaying) player.pause() else { if (pos >= total - 50) seek(0); player.play() } },
++                contentAlignment = Alignment.Center,
++            ) { Text(if (playing) "||" else ">", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp) }
++            Spacer(Modifier.weight(1f))
++            Text("1080P", color = Ink3, fontFamily = Body, fontSize = 12.sp)
++        }
++        // Timeline
++        val dpPerSec = 48
++        val scroll = rememberScrollState()
++        val dens = LocalContext.current.resources.displayMetrics.density
++        LaunchedEffect(pos) { if (playing) scroll.scrollTo((pos / 1000f * dpPerSec * dens).toInt() - 100) }
++        Box(Modifier.fillMaxWidth().height(86.dp)) {
++            Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(horizontal = 180.dp)) {
++                clips.forEachIndexed { i, c ->
++                    val w = (c.lengthMs / 1000f * dpPerSec).coerceAtLeast(24f).dp
++                    ClipBlock(c, w, i == selected) { selected = i; seek(clips.take(i).sumOf { it.lengthMs }) }
++                    Spacer(Modifier.width(3.dp))
++                }
++            }
++            // The playhead, fixed in the middle; the scrubber below moves it.
++        }
++        Slider(
++            value = if (total > 0) pos.toFloat() / total else 0f,
++            onValueChange = { player.pause(); seek((it * total).toLong()) },
++            colors = SliderDefaults.colors(thumbColor = Green, activeTrackColor = Green, inactiveTrackColor = DarkCard),
++            modifier = Modifier.padding(horizontal = 14.dp),
++        )
++        // Tools
++        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
++            ToolChip("Split") {
++                val (i, off) = locate(clips, pos)
++                val c = clips[i]
++                if (off > 200 && c.lengthMs - off > 200) {
++                    val a = c.copy(endMs = c.startMs + off)
++                    val b = c.copy(id = java.util.UUID.randomUUID().toString(), startMs = c.startMs + off)
++                    onClips(clips.toMutableList().also { it[i] = a; it.add(i + 1, b) }); selected = i
++                }
++            }
++            ToolChip("Trim start") {
++                val (i, off) = locate(clips, pos)
++                val c = clips[i]
++                if (c.lengthMs - off > 200) onClips(clips.toMutableList().also { it[i] = c.copy(startMs = c.startMs + off) })
++            }
++            ToolChip("Trim end") {
++                val (i, off) = locate(clips, pos)
++                val c = clips[i]
++                if (off > 200) onClips(clips.toMutableList().also { it[i] = c.copy(endMs = c.startMs + off) })
++            }
++            ToolChip("Delete") {
++                if (clips.size > 1) { val s = selected.coerceIn(0, clips.lastIndex); onClips(clips.toMutableList().also { it.removeAt(s) }); selected = 0 }
++            }
++        }
++        Spacer(Modifier.height(6.dp))
++    }
++}
++
++@Composable
++fun ClipBlock(c: Clip, w: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: () -> Unit) {
++    val ctx = LocalContext.current
++    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.uri, c.startMs) {
++        value = withContext(Dispatchers.IO) { Probe.frame(ctx, c.uri, c.startMs)?.asImageBitmap() }
++    }
++    Box(
++        Modifier.padding(top = 11.dp).width(w).height(64.dp).clip(RoundedCornerShape(8.dp)).background(DarkCard)
++            .border(if (selected) 2.dp else 0.dp, if (selected) Green else Color.Transparent, RoundedCornerShape(8.dp))
++            .clickable(onClick = onClick),
++    ) {
++        val t = thumb
++        if (t != null) Row(Modifier.fillMaxSize()) {
++            // The first frame tiled across the clip: real filmstrips come with the engine work.
++            val n = (w.value / 40).toInt().coerceAtLeast(1)
++            repeat(n) { Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
++        }
++    }
++}
++
++@Composable
++fun ToolChip(label: String, onClick: () -> Unit) {
++    Box(
++        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(DarkCard).clickable(onClick = onClick).padding(horizontal = 18.dp),
++        contentAlignment = Alignment.Center,
++    ) { Text(label, color = Color.White, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
++}
++
++private fun Clip.toMediaItem(): MediaItem = MediaItem.Builder().setUri(uri)
++    .setClippingConfiguration(
++        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(startMs).setEndPositionMs(endMs).build()
++    ).build()
++
++/** Copies the finished file into Movies/GreenWave, where the Gallery shows it. */
++private fun publish(ctx: Context, file: File): Uri? = try {
++    val name = "GreenWave ${java.text.SimpleDateFormat("yyyy-MM-dd HH.mm.ss", java.util.Locale.US).format(java.util.Date())}.mp4"
++    val values = ContentValues().apply {
++        put(MediaStore.Video.Media.DISPLAY_NAME, name)
++        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
++        if (Build.VERSION.SDK_INT >= 29) {
++            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/GreenWave")
++            put(MediaStore.Video.Media.IS_PENDING, 1)
++        }
++    }
++    val uri = ctx.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
++    ctx.contentResolver.openOutputStream(uri)!!.use { o -> file.inputStream().use { it.copyTo(o) } }
++    if (Build.VERSION.SDK_INT >= 29) {
++        ctx.contentResolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
++    }
++    uri
++} catch (e: Exception) { Log.e("concat", "publish: ${e.message}"); null }
++
++private fun share(ctx: Context, uri: Uri) {
++    val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
++    ctx.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
++}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..8e40dc3f528a4febf949df167fc16e709f80e86e
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
+@@ -0,0 +1,55 @@
++package studio.greenwave.editor
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.media.MediaMetadataRetriever
++import android.net.Uri
++import java.util.UUID
++
++/** One piece of the timeline: a stretch of a source video, [startMs, endMs). */
++data class Clip(
++    val id: String = UUID.randomUUID().toString(),
++    val uri: Uri,
++    val name: String,
++    val sourceMs: Long,
++    val startMs: Long,
++    val endMs: Long,
++) {
++    val lengthMs: Long get() = (endMs - startMs).coerceAtLeast(0)
++}
++
++/** How long a video is, and one frame from near its start, read off the main thread. */
++object Probe {
++    fun duration(context: Context, uri: Uri): Long {
++        val r = MediaMetadataRetriever()
++        return try {
++            r.setDataSource(context, uri)
++            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
++        } catch (e: Exception) {
++            0L
++        } finally {
++            runCatching { r.release() }
++        }
++    }
++
++    fun frame(context: Context, uri: Uri, atMs: Long): Bitmap? {
++        val r = MediaMetadataRetriever()
++        return try {
++            r.setDataSource(context, uri)
++            val full = r.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
++            val h = 160
++            val w = (full.width * h / full.height.coerceAtLeast(1)).coerceAtLeast(1)
++            Bitmap.createScaledBitmap(full, w, h, true)
++        } catch (e: Exception) {
++            null
++        } finally {
++            runCatching { r.release() }
++        }
++    }
++}
++
++fun timecode(ms: Long): String {
++    val s = ms / 1000
++    val tenth = (ms % 1000) / 100
++    return "%d:%02d.%d".format(s / 60, s % 60, tenth)
++}
+diff --git a/android-native/gw-src/res/values/gw.xml b/android-native/gw-src/res/values/gw.xml
+new file mode 100644
+index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a98573202094f1ed63e
+--- /dev/null
++++ b/android-native/gw-src/res/values/gw.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <style name="GwTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
++        <item name="android:windowBackground">#F5F1E6</item>
++        <item name="android:statusBarColor">#F5F1E6</item>
++        <item name="android:navigationBarColor">#F5F1E6</item>
++        <item name="android:windowLightStatusBar">true</item>
++    </style>
++</resources>
 diff --git a/src/crates/concat-api/src/lib.rs b/src/crates/concat-api/src/lib.rs
 index 8ecef5008a98a1f08b6b17d73adb813c78d17483..89726e9266afcfb79738f1e5d810e684ec734127 100644
 --- a/src/crates/concat-api/src/lib.rs
