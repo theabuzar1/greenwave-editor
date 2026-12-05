@@ -407,7 +407,7 @@ if [ -n "$export_clip" ]; then
     sleep 10
     adb exec-out screencap -p > "$out/editor-0-home.png" 2>/dev/null
     adb shell input tap $((sw * 26 / 100)) $((sh * 56 / 100)) < /dev/null
-    sleep 12
+    sleep 30
     adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS < /dev/null > /dev/null 2>&1
     adb exec-out screencap -p > "$out/editor-1.png" 2>/dev/null
     adb shell input tap $((sw * 50 / 100)) $((sh * 38 / 100)) < /dev/null
