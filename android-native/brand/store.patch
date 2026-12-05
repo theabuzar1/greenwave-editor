@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07fa3fabba
+index 0000000000000000000000000000000000000000..c3ab496128c6ff0b32a0e4feeb5c910626031ee3
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,598 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -914,6 +914,16 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +import androidx.media3.effect.SpeedChangeEffect
 +import androidx.media3.transformer.Effects
 +import androidx.compose.foundation.lazy.LazyColumn
++import android.text.SpannableString
++import android.text.Spanned
++import android.text.style.ForegroundColorSpan
++import androidx.media3.effect.OverlayEffect
++import androidx.media3.effect.OverlaySettings
++import androidx.media3.effect.TextOverlay
++import androidx.media3.effect.TextureOverlay
++import androidx.compose.foundation.text.BasicTextField
++import androidx.compose.ui.graphics.SolidColor
++import androidx.compose.ui.text.TextStyle
 +import androidx.compose.foundation.lazy.items
 +
 +val Cream = Color(0xFFF5F1E6)
@@ -962,7 +972,7 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +
 +    LaunchedEffect(smoke) {
 +        if (smoke != null) {
-+            val pr = Project("smoke-project", "Smoke", listOf(smoke.copy(name = "Clip")), 0)
++            val pr = Project("smoke-project", "Smoke", listOf(smoke.copy(name = "Clip", speed = 2f)), 0, listOf(TextItem(text = "GreenWave", startMs = 500, endMs = 3000)))
 +            withContext(Dispatchers.IO) { store.save(pr) }
 +            project = pr
 +        } else if (BuildConfig.SMOKE && projects.isNotEmpty()) {
@@ -976,6 +986,16 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +        if (uris.isNotEmpty()) pendingPick = uris
 +    }
 +    var addTick by remember { mutableIntStateOf(0) }
++    var musicTick by remember { mutableIntStateOf(0) }
++    var musicAdded by remember { mutableStateOf<Music?>(null) }
++    var pendingAudio by remember { mutableStateOf<Uri?>(null) }
++    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) pendingAudio = uri }
++    LaunchedEffect(pendingAudio) {
++        val u = pendingAudio ?: return@LaunchedEffect
++        pendingAudio = null
++        val m = withContext(Dispatchers.IO) { store.importAudio(u) }
++        if (m != null) { musicAdded = m; musicTick++ }
++    }
 +    var added by remember { mutableStateOf<List<Clip>>(emptyList()) }
 +    LaunchedEffect(pendingPick) {
 +        val p = pendingPick ?: return@LaunchedEffect
@@ -994,7 +1014,8 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +    MaterialTheme {
 +        val pr = project
 +        if (pr != null) {
-+            EditorScreen(pr, store, auto, added, addTick,
++            EditorScreen(pr, store, auto, added, addTick, musicAdded, musicTick,
++                onMusic = { audioPicker.launch(arrayOf("audio/*")) },
 +                onAdd = { pickMode = 1; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
 +                onBack = { project = null; projects = store.list() })
 +        } else {
@@ -1063,11 +1084,13 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +}
 +
 +@Composable
-+fun EditorScreen(initial: Project, store: Store, auto: Boolean, added: List<Clip>, addTick: Int, onAdd: () -> Unit, onBack: () -> Unit) {
++fun EditorScreen(initial: Project, store: Store, auto: Boolean, added: List<Clip>, addTick: Int, musicIn: Music?, musicTick: Int, onMusic: () -> Unit, onAdd: () -> Unit, onBack: () -> Unit) {
 +    val ctx = LocalContext.current
-+    var clips by remember { mutableStateOf(initial.clips) }
-+    val undo = remember { mutableStateListOf<List<Clip>>() }
-+    val redo = remember { mutableStateListOf<List<Clip>>() }
++    var edit by remember { mutableStateOf(initial.edit) }
++    val clips = edit.clips
++    val undo = remember { mutableStateListOf<Edit>() }
++    val redo = remember { mutableStateListOf<Edit>() }
++    var selText by remember { mutableIntStateOf(-1) }
 +    val total = clips.sumOf { it.lengthMs }
 +    var selected by remember { mutableIntStateOf(0) }
 +    var pos by remember { mutableLongStateOf(0L) }
@@ -1077,16 +1100,16 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +    var exportProgress by remember { mutableFloatStateOf(0f) }
 +    var exported by remember { mutableStateOf<Uri?>(null) }
 +
-+    fun commit(new: List<Clip>) {
-+        undo.add(clips); if (undo.size > 50) undo.removeAt(0); redo.clear()
-+        clips = new
-+        Thread { store.save(Project(initial.id, initial.name, new, 0)) }.start()
-+    }
-+    val goBack = { Thread { store.save(Project(initial.id, initial.name, clips, 0)) }.start(); onBack() }
++    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music)) }.start() }
++    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
++    fun commit(new: List<Clip>) = commitEdit(edit.copy(clips = new))
++    val goBack = { persist(edit); onBack() }
 +    BackHandler(onBack = { if (panel.isNotEmpty()) panel = "" else goBack() })
 +
 +    var lastAdd by remember { mutableIntStateOf(addTick) }
 +    LaunchedEffect(addTick) { if (addTick != lastAdd) { lastAdd = addTick; commit(clips + added) } }
++    var lastMusic by remember { mutableIntStateOf(musicTick) }
++    LaunchedEffect(musicTick) { if (musicTick != lastMusic) { lastMusic = musicTick; commitEdit(edit.copy(music = musicIn)); panel = "music" } }
 +
 +    val player = remember { ExoPlayer.Builder(ctx).build() }
 +    DisposableEffect(Unit) { onDispose { player.release() } }
@@ -1142,7 +1165,20 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +            }
 +            EditedMediaItem.Builder(c.toMediaItem()).setEffects(Effects(audio, video)).build()
 +        }
-+        val composition = Composition.Builder(listOf(EditedMediaItemSequence(items))).build()
++        val sequences = mutableListOf(EditedMediaItemSequence(items))
++        edit.music?.let { m ->
++            val len = total.coerceAtMost(m.lengthMs)
++            val mi = MediaItem.Builder().setUri(Uri.fromFile(File(m.path)))
++                .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder().setStartPositionMs(0).setEndPositionMs(len).build()).build()
++            val mix = ChannelMixingAudioProcessor().apply {
++                putChannelMixingMatrix(ChannelMixingMatrix.create(1, 2).scaleBy(m.volume))
++                putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(m.volume))
++            }
++            sequences.add(EditedMediaItemSequence(listOf(EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(Effects(listOf(mix), emptyList())).build())))
++        }
++        val cb = Composition.Builder(sequences)
++        if (edit.texts.isNotEmpty()) cb.setEffects(Effects(emptyList(), listOf(OverlayEffect(listOf<TextureOverlay>(TimedText(edit.texts))))))
++        val composition = cb.build()
 +        val transformer = Transformer.Builder(ctx)
 +            .setVideoMimeType(MimeTypes.VIDEO_H264)
 +            .addListener(object : Transformer.Listener {
@@ -1176,9 +1212,9 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 +            Box(Modifier.size(44.dp).pressable(goBack), contentAlignment = Alignment.Center) { BackIcon() }
 +            Text("Undo", color = if (undo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
-+                modifier = Modifier.pressable { if (undo.isNotEmpty()) { redo.add(clips); clips = undo.removeAt(undo.lastIndex); store.save(Project(initial.id, initial.name, clips, 0)) } }.padding(horizontal = 10.dp, vertical = 8.dp))
++                modifier = Modifier.pressable { if (undo.isNotEmpty()) { redo.add(edit); edit = undo.removeAt(undo.lastIndex); persist(edit) } }.padding(horizontal = 10.dp, vertical = 8.dp))
 +            Text("Redo", color = if (redo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
-+                modifier = Modifier.pressable { if (redo.isNotEmpty()) { undo.add(clips); clips = redo.removeAt(redo.lastIndex); store.save(Project(initial.id, initial.name, clips, 0)) } }.padding(horizontal = 10.dp, vertical = 8.dp))
++                modifier = Modifier.pressable { if (redo.isNotEmpty()) { undo.add(edit); edit = redo.removeAt(redo.lastIndex); persist(edit) } }.padding(horizontal = 10.dp, vertical = 8.dp))
 +            Spacer(Modifier.weight(1f))
 +            Row(
 +                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).pressable { startExport() }.padding(horizontal = 20.dp),
@@ -1193,6 +1229,13 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +                } },
 +                modifier = Modifier.fillMaxSize(),
 +            )
++            edit.texts.forEach { t ->
++                if (pos >= t.startMs && pos < t.endMs) {
++                    val sp = when (t.size) { 1 -> 14.sp; 3 -> 30.sp; else -> 20.sp }
++                    Text(t.text, color = Color(t.color), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = sp,
++                        modifier = Modifier.align(when (t.pos) { 0 -> Alignment.TopCenter; 1 -> Alignment.Center; else -> Alignment.BottomCenter }).padding(18.dp))
++                }
++            }
 +            if (exportText != null) {
 +                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(12.dp)) {
 +                    Text(exportText!!, color = Color.White, fontFamily = Body, fontSize = 14.sp)
@@ -1236,6 +1279,12 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +            colors = SliderDefaults.colors(thumbColor = Green, activeTrackColor = Green, inactiveTrackColor = DarkCard),
 +            modifier = Modifier.padding(horizontal = 14.dp),
 +        )
++        if (edit.texts.isNotEmpty()) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
++            edit.texts.forEachIndexed { i, t ->
++                ToolChip("T: " + t.text.take(10) + " " + timecode(t.startMs), on = i == selText) { selText = i; panel = "text"; seek(t.startMs) }
++            }
++        }
++        if (edit.music != null) Text("Music: ${edit.music!!.name}, ${timecode(edit.music!!.lengthMs)}", color = Ink3, fontFamily = Body, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp))
 +        if (panel == "speed") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
 +            listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f).forEach { v ->
 +                ToolChip("${if (v % 1f == 0f) v.toInt().toString() else v.toString()}x", on = clips[sel].speed == v) {
@@ -1248,8 +1297,44 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +                    commit(clips.toMutableList().also { it[sel] = it[sel].copy(volume = v) }) }
 +            }
 +        }
++        if (panel == "text") {
++            val ti = selText.coerceIn(-1, edit.texts.lastIndex)
++            if (ti < 0) Text("Tap Text to add a line at the playhead", color = Ink3, fontFamily = Body, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
++            else {
++                val t = edit.texts[ti]
++                fun upd(n: TextItem) = commitEdit(edit.copy(texts = edit.texts.toMutableList().also { it[ti] = n }))
++                BasicTextField(
++                    value = t.text, onValueChange = { upd(t.copy(text = it.take(80))) },
++                    textStyle = TextStyle(color = Color.White, fontSize = 16.sp, fontFamily = Body), cursorBrush = SolidColor(Green),
++                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(DarkCard).padding(12.dp),
++                )
++                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
++                    listOf("White" to 0xFFFFFFFF, "Yellow" to 0xFFFFE14D, "Green" to 0xFF3DDC84, "Black" to 0xFF000000).forEach { (n, c) ->
++                        ToolChip(n, on = t.color == c) { upd(t.copy(color = c)) } }
++                    listOf("Small" to 1, "Medium" to 2, "Large" to 3).forEach { (n, v) -> ToolChip(n, on = t.size == v) { upd(t.copy(size = v)) } }
++                    listOf("Top" to 0, "Middle" to 1, "Bottom" to 2).forEach { (n, v) -> ToolChip(n, on = t.pos == v) { upd(t.copy(pos = v)) } }
++                    ToolChip("+1s") { upd(t.copy(endMs = (t.endMs + 1000).coerceAtMost(total))) }
++                    ToolChip("-1s") { if (t.endMs - t.startMs > 1500) upd(t.copy(endMs = t.endMs - 1000)) }
++                    ToolChip("Remove") { commitEdit(edit.copy(texts = edit.texts.toMutableList().also { it.removeAt(ti) })); selText = -1 }
++                }
++            }
++        }
++        if (panel == "music") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
++            val m = edit.music
++            ToolChip(if (m == null) "Pick a song" else "Change song") { onMusic() }
++            if (m != null) {
++                listOf(0.25f, 0.5f, 1f).forEach { v -> ToolChip("${(v * 100).toInt()}%", on = m.volume == v) { commitEdit(edit.copy(music = m.copy(volume = v))) } }
++                ToolChip("Remove") { commitEdit(edit.copy(music = null)) }
++            }
++        }
 +        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
 +            ToolChip("Add") { onAdd() }
++            ToolChip("Text", on = panel == "text") {
++                val start = pos.coerceAtMost((total - 500).coerceAtLeast(0))
++                val item = TextItem(startMs = start, endMs = (start + 3000).coerceAtMost(total).coerceAtLeast(start + 500))
++                commitEdit(edit.copy(texts = edit.texts + item)); selText = edit.texts.size; panel = "text"
++            }
++            ToolChip("Music", on = panel == "music") { panel = if (panel == "music") "" else "music" }
 +            ToolChip("Split") {
 +                val (i, off) = locate(clips, pos)
 +                val c = clips[i]
@@ -1339,12 +1424,29 @@ index 0000000000000000000000000000000000000000..6c84984da8eb28d52b80f1c20f40df07
 +    val send = Intent(Intent.ACTION_SEND).setType("video/mp4").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 +    ctx.startActivity(Intent.createChooser(send, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 +}
++
++/** Draws each text line on the exported video, only between its start and end on the timeline. */
++class TimedText(private val items: List<TextItem>) : TextOverlay() {
++    private fun at(us: Long) = items.firstOrNull { us / 1000 >= it.startMs && us / 1000 < it.endMs }
++    override fun getText(presentationTimeUs: Long): SpannableString {
++        val t = at(presentationTimeUs) ?: return SpannableString(" ")
++        return SpannableString(t.text).also { it.setSpan(ForegroundColorSpan(t.color.toInt()), 0, it.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
++    }
++    override fun getOverlaySettings(presentationTimeUs: Long): OverlaySettings {
++        val t = at(presentationTimeUs)
++        val b = OverlaySettings.Builder()
++        if (t == null) return b.setAlphaScale(0f).build()
++        val scale = when (t.size) { 1 -> 0.3f; 3 -> 0.7f; else -> 0.5f }
++        val y = when (t.pos) { 0 -> 0.8f; 1 -> 0f; else -> -0.8f }
++        return b.setBackgroundFrameAnchor(0f, y).setScale(scale, scale).build()
++    }
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ceecddd245
+index 0000000000000000000000000000000000000000..9acb1a04b1cafcebd48db146c34531aa0e667701
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,133 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -1372,7 +1474,26 @@ index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ce
 +    val lengthMs: Long get() = (((endMs - startMs).coerceAtLeast(0)) / speed).toLong()
 +}
 +
-+data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long)
++/** A line of text shown on the video from [startMs] to [endMs] of the timeline. pos: 0 top, 1 centre, 2 bottom. */
++data class TextItem(
++    val id: String = UUID.randomUUID().toString(),
++    val text: String = "Text",
++    val startMs: Long,
++    val endMs: Long,
++    val color: Long = 0xFFFFFFFF,
++    val size: Int = 2, // 1 small, 2 medium, 3 large
++    val pos: Int = 2,
++)
++
++/** A music or voice track under the whole video, from its start. */
++data class Music(val path: String, val name: String, val lengthMs: Long, val volume: Float = 1f)
++
++/** Everything an undo step has to bring back. */
++data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null)
++
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null) {
++    val edit: Edit get() = Edit(clips, texts, music)
++}
 +
 +/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
 +class Store(private val ctx: Context) {
@@ -1385,7 +1506,11 @@ index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ce
 +            arr.put(JSONObject().put("id", c.id).put("path", c.path).put("name", c.name).put("source", c.sourceMs)
 +                .put("start", c.startMs).put("end", c.endMs).put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()))
 +        }
-+        val o = JSONObject().put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
++        val ta = JSONArray()
++        p.texts.forEach { t -> ta.put(JSONObject().put("id", t.id).put("text", t.text).put("start", t.startMs).put("end", t.endMs).put("color", t.color).put("size", t.size).put("pos", t.pos)) }
++        val o = JSONObject().put("texts", ta).apply {
++            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble())) }
++        }.put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
 +        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
 +        tmp.renameTo(File(dir, p.id + ".json"))
 +    }
@@ -1396,7 +1521,12 @@ index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ce
 +            Clip(it.getString("id"), it.getString("path"), it.getString("name"), it.getLong("source"), it.getLong("start"), it.getLong("end"),
 +                it.optDouble("speed", 1.0).toFloat(), it.optDouble("volume", 1.0).toFloat())
 +        }.filter { File(it.path).exists() }
-+        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"))
++        val ta = o.optJSONArray("texts")
++        val texts = if (ta == null) emptyList() else (0 until ta.length()).map { ta.getJSONObject(it) }.map {
++            TextItem(it.getString("id"), it.getString("text"), it.getLong("start"), it.getLong("end"), it.getLong("color"), it.optInt("size", 2), it.optInt("pos", 2))
++        }
++        val mo = o.optJSONObject("music")?.let { Music(it.getString("path"), it.getString("name"), it.getLong("length"), it.optDouble("volume", 1.0).toFloat()) }?.takeIf { File(it.path).exists() }
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo)
 +    } catch (e: Exception) { null }
 +
 +    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
@@ -1409,6 +1539,14 @@ index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ce
 +        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
 +        val ms = Probe.duration(out.absolutePath)
 +        if (ms <= 0) { out.delete(); null } else Clip(path = out.absolutePath, name = "Clip", sourceMs = ms, startMs = 0, endMs = ms)
++    } catch (e: Exception) { null }
++
++    /** Copies a picked audio file into the app. */
++    fun importAudio(uri: Uri): Music? = try {
++        val out = File(mediaDir, UUID.randomUUID().toString() + ".audio")
++        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
++        val ms = Probe.duration(out.absolutePath)
++        if (ms <= 0) { out.delete(); null } else Music(out.absolutePath, "Music", ms)
 +    } catch (e: Exception) { null }
 +
 +    fun fromFile(f: File): Clip? {

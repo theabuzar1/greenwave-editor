@@ -417,6 +417,7 @@ if [ -n "$export_clip" ]; then
     sleep 2
     adb exec-out screencap -p > "$out/editor-3-tools.png" 2>/dev/null
     adb logcat -d -v threadtime 2>/dev/null | grep -E 'FATAL EXCEPTION|panicked at' | head -n 5 > "$out/editor-fatal.txt"
+    adb pull /sdcard/Movies/GreenWave "$out/exported" < /dev/null > /dev/null 2>&1
   ) || true
   say "ok"
   exit 0
