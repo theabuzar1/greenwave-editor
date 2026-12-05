@@ -17,6 +17,9 @@
 # it; scripts/ci/fetch.sh prints the digest it got when they differ.
 set -euo pipefail
 
+# GreenWave: finish the Windows rename once per checkout (see the script).
+case "${RUNNER_OS:-}" in Windows) "$(dirname "${BASH_SOURCE[0]}")/greenwave-rename.sh" ;; esac
+
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 lock="$here/deps.lock"
 
