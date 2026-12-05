@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c4959347f644
+index 0000000000000000000000000000000000000000..a6dd1aabda7d414cd95a42dec97bda863bad58f6
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,488 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -906,6 +906,15 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.withContext
 +import java.io.File
++import androidx.media3.common.audio.AudioProcessor
++import androidx.media3.common.audio.ChannelMixingAudioProcessor
++import androidx.media3.common.audio.ChannelMixingMatrix
++import androidx.media3.common.audio.SonicAudioProcessor
++import androidx.media3.common.Effect
++import androidx.media3.effect.SpeedChangeEffect
++import androidx.media3.transformer.Effects
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
 +
 +val Cream = Color(0xFFF5F1E6)
 +val Ink = Color(0xFF1B1F1A)
@@ -919,97 +928,123 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +class MainActivity : ComponentActivity() {
 +    override fun onCreate(savedInstanceState: Bundle?) {
 +        super.onCreate(savedInstanceState)
-+        val smoke = smokeClip()
-+        setContent { GwRoot(smoke) }
++        val store = Store(this)
++        val smoke = smokeClip(store)
++        setContent { GwRoot(store, smoke) }
 +    }
 +
-+    /** CI's emulator only (-Psmoke=true): a clip pushed to the files folder opens the editor and exports. */
-+    private fun smokeClip(): Uri? {
++    /** CI's emulator only (-Psmoke=true): a clip pushed to the files folder opens a project and exports it. */
++    private fun smokeClip(store: Store): Clip? {
 +        if (!BuildConfig.SMOKE) return null
 +        val files = getExternalFilesDir(null) ?: return null
 +        val pushed = listOfNotNull(files, externalMediaDirs.firstOrNull())
 +            .firstNotNullOfOrNull { f -> f.listFiles()?.firstOrNull { it.isFile && it.nameWithoutExtension == "smoke-export" } }
-+        val keep = File(filesDir, "smoke-last.mp4")
 +        if (pushed != null) {
-+            runCatching { pushed.copyTo(keep, overwrite = true) }
 +            Log.i("concat", "smoke: exporting ${pushed.absolutePath}")
-+            return Uri.fromFile(pushed).buildUpon().appendQueryParameter("auto", "1").build()
++            val keep = File(store.mediaDir, "smoke-last.mp4")
++            runCatching { pushed.copyTo(keep, overwrite = true) }
++            return store.fromFile(keep)?.copy(name = "AUTO")
 +        }
-+        return if (keep.exists()) Uri.fromFile(keep) else null
++        return null
 +    }
 +}
 +
-+@Composable
-+fun GwRoot(smoke: Uri?) {
-+    var clips by remember { mutableStateOf<List<Clip>>(emptyList()) }
-+    var editing by remember { mutableStateOf(false) }
-+    val ctx = LocalContext.current
-+    val auto = smoke?.getQueryParameter("auto") == "1"
++private var pendingPick by mutableStateOf<List<Uri>?>(null)
++private var pickMode = 0 // 0 new project, 1 add to current
 +
-+    suspend fun load(uris: List<Uri>) {
-+        val made = withContext(Dispatchers.IO) {
-+            uris.map { u ->
-+                val ms = Probe.duration(ctx, u)
-+                Clip(uri = u, name = u.lastPathSegment ?: "Clip", sourceMs = ms, startMs = 0, endMs = ms)
-+            }.filter { it.sourceMs > 0 }
-+        }
-+        if (made.isNotEmpty()) { clips = made; editing = true }
-+    }
++@Composable
++fun GwRoot(store: Store, smoke: Clip?) {
++    var project by remember { mutableStateOf<Project?>(null) }
++    var projects by remember { mutableStateOf(store.list()) }
++    var busy by remember { mutableStateOf(false) }
++    val auto = smoke?.name == "AUTO"
++    val scope = rememberCoroutineScope()
 +
 +    LaunchedEffect(smoke) {
-+        if (smoke != null) {
-+            if (!auto) delay(12000)
-+            val plain = smoke.buildUpon().clearQuery().build()
-+            load(listOf(plain))
-+        }
++        if (smoke != null) project = Project(java.util.UUID.randomUUID().toString(), "Smoke", listOf(smoke.copy(name = "Clip")), 0)
 +    }
 +
 +    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
-+        if (uris.isNotEmpty()) {
-+            // load() is suspending; run it from a coroutine tied to this composition
-+            pending = uris
-+        }
++        if (uris.isNotEmpty()) pendingPick = uris
 +    }
-+    LaunchedEffect(pending) { val p = pending; if (p != null) { pending = null; load(p) } }
++    var addTick by remember { mutableIntStateOf(0) }
++    var added by remember { mutableStateOf<List<Clip>>(emptyList()) }
++    LaunchedEffect(pendingPick) {
++        val p = pendingPick ?: return@LaunchedEffect
++        pendingPick = null
++        busy = true
++        val made = withContext(Dispatchers.IO) { p.mapNotNull { store.import(it) } }
++        busy = false
++        if (made.isEmpty()) return@LaunchedEffect
++        if (pickMode == 0) {
++            val pr = Project(java.util.UUID.randomUUID().toString(), "Project " + (projects.size + 1), made, 0)
++            withContext(Dispatchers.IO) { store.save(pr) }
++            project = pr
++        } else { added = made; addTick++ }
++    }
 +
 +    MaterialTheme {
-+        if (editing && clips.isNotEmpty()) {
-+            EditorScreen(clips, onClips = { clips = it }, auto = auto, onBack = { editing = false })
++        val pr = project
++        if (pr != null) {
++            EditorScreen(pr, store, auto, added, addTick,
++                onAdd = { pickMode = 1; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
++                onBack = { project = null; projects = store.list() })
 +        } else {
-+            HomeScreen(onNew = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) })
++            HomeScreen(projects, busy,
++                onNew = { pickMode = 0; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
++                onOpen = { project = it },
++                onDelete = { store.delete(it); projects = store.list() })
 +        }
 +    }
 +}
 +
-+private var pending by mutableStateOf<List<Uri>?>(null)
-+
 +@Composable
-+fun HomeScreen(onNew: () -> Unit) {
++fun HomeScreen(projects: List<Project>, busy: Boolean, onNew: () -> Unit, onOpen: (Project) -> Unit, onDelete: (Project) -> Unit) {
 +    Column(Modifier.fillMaxSize().background(Cream).statusBarsPadding().navigationBarsPadding().padding(24.dp)) {
-+        Spacer(Modifier.height(28.dp))
++        Spacer(Modifier.height(20.dp))
 +        Row(verticalAlignment = Alignment.CenterVertically) {
 +            Box(Modifier.size(14.dp).clip(CircleShape).background(Green))
 +            Spacer(Modifier.width(10.dp))
 +            Text("GreenWave", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 26.sp, color = Ink)
 +        }
-+        Spacer(Modifier.height(48.dp))
-+        Text("Cut. Polish.\nPost.", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 52.sp, lineHeight = 54.sp, color = Ink)
-+        Spacer(Modifier.height(14.dp))
-+        Text("A video editor made for your phone. Free, no watermark.", fontFamily = Body, fontSize = 16.sp, color = Ink3)
-+        Spacer(Modifier.weight(1f))
++        Spacer(Modifier.height(28.dp))
++        Text("Cut. Polish.\nPost.", fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = 46.sp, lineHeight = 48.sp, color = Ink)
++        Spacer(Modifier.height(10.dp))
++        Text("A video editor made for your phone. Free, no watermark.", fontFamily = Body, fontSize = 15.sp, color = Ink3)
++        Spacer(Modifier.height(22.dp))
++        if (projects.isEmpty()) {
++            Text("No projects yet. Tap New project and pick your videos.", fontFamily = Body, fontSize = 14.sp, color = Ink3)
++        } else {
++            Text("Your projects", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
++            Spacer(Modifier.height(8.dp))
++            LazyColumn(Modifier.weight(1f)) {
++                items(projects, key = { it.id }) { p ->
++                    Row(
++                        Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(16.dp)).background(Color.White)
++                            .pressable { onOpen(p) }.padding(14.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        Column(Modifier.weight(1f)) {
++                            Text(p.name, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
++                            Text("${p.clips.size} clips, ${timecode(p.clips.sumOf { it.lengthMs })}", fontFamily = Body, fontSize = 13.sp, color = Ink3, fontFeatureSettings = "tnum")
++                        }
++                        Text("Delete", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.pressable { onDelete(p) }.padding(8.dp))
++                    }
++                }
++            }
++        }
++        if (projects.isEmpty()) Spacer(Modifier.weight(1f))
++        Spacer(Modifier.height(10.dp))
 +        Row(
-+            Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(32.dp)).background(Green).pressable(onNew),
++            Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(32.dp)).background(Green).pressable(onNew),
 +            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
 +        ) {
-+            Text("+  New project", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.White)
++            Text(if (busy) "Importing..." else "+  New project", fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Color.White)
 +        }
-+        Spacer(Modifier.height(14.dp))
-+        Text("Pick one or more videos from your gallery to start.", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.align(Alignment.CenterHorizontally))
-+        Spacer(Modifier.height(10.dp))
 +    }
 +}
 +
-+/** The clip under a global timeline position: its index and the time inside it. */
++/** The clip under a timeline position: its index and the time inside it (timeline ms). */
 +private fun locate(clips: List<Clip>, posMs: Long): Pair<Int, Long> {
 +    var left = posMs
 +    clips.forEachIndexed { i, c ->
@@ -1020,33 +1055,59 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +}
 +
 +@Composable
-+fun EditorScreen(clips: List<Clip>, onClips: (List<Clip>) -> Unit, auto: Boolean, onBack: () -> Unit) {
++fun EditorScreen(initial: Project, store: Store, auto: Boolean, added: List<Clip>, addTick: Int, onAdd: () -> Unit, onBack: () -> Unit) {
 +    val ctx = LocalContext.current
++    var clips by remember { mutableStateOf(initial.clips) }
++    val undo = remember { mutableStateListOf<List<Clip>>() }
++    val redo = remember { mutableStateListOf<List<Clip>>() }
 +    val total = clips.sumOf { it.lengthMs }
 +    var selected by remember { mutableIntStateOf(0) }
 +    var pos by remember { mutableLongStateOf(0L) }
 +    var playing by remember { mutableStateOf(false) }
++    var panel by remember { mutableStateOf("") }
 +    var exportText by remember { mutableStateOf<String?>(null) }
 +    var exportProgress by remember { mutableFloatStateOf(0f) }
 +    var exported by remember { mutableStateOf<Uri?>(null) }
-+    BackHandler(onBack = onBack)
++
++    fun commit(new: List<Clip>) {
++        undo.add(clips); if (undo.size > 50) undo.removeAt(0); redo.clear()
++        clips = new
++        Thread { store.save(Project(initial.id, initial.name, new, 0)) }.start()
++    }
++    val goBack = { Thread { store.save(Project(initial.id, initial.name, clips, 0)) }.start(); onBack() }
++    BackHandler(onBack = { if (panel.isNotEmpty()) panel = "" else goBack() })
++
++    var lastAdd by remember { mutableIntStateOf(addTick) }
++    LaunchedEffect(addTick) { if (addTick != lastAdd) { lastAdd = addTick; commit(clips + added) } }
 +
 +    val player = remember { ExoPlayer.Builder(ctx).build() }
 +    DisposableEffect(Unit) { onDispose { player.release() } }
 +
-+    // The playlist follows the clips: rebuilt when a cut changes them.
-+    val key = clips.joinToString { "${it.id}:${it.startMs}-${it.endMs}" }
++    fun applyItem() {
++        val i = player.currentMediaItemIndex
++        val c = clips.getOrNull(i) ?: return
++        player.setPlaybackSpeed(c.speed); player.volume = c.volume.coerceIn(0f, 1f)
++    }
++    DisposableEffect(Unit) {
++        val l = object : Player.Listener { override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) { applyItem() } }
++        player.addListener(l); onDispose { player.removeListener(l) }
++    }
++
++    val key = clips.joinToString { "${it.id}:${it.startMs}-${it.endMs}:${it.speed}:${it.volume}" }
 +    LaunchedEffect(key) {
 +        val keep = pos.coerceAtMost((total - 1).coerceAtLeast(0))
 +        player.setMediaItems(clips.map { it.toMediaItem() })
 +        player.prepare()
 +        val (i, off) = locate(clips, keep)
-+        player.seekTo(i, off)
++        player.seekTo(i, (off * clips[i].speed).toLong())
++        applyItem()
 +    }
 +    LaunchedEffect(Unit) {
 +        while (true) {
-+            val before = clips.take(player.currentMediaItemIndex.coerceAtLeast(0)).sumOf { it.lengthMs }
-+            if (player.mediaItemCount == clips.size) pos = (before + player.currentPosition).coerceIn(0, total)
++            val idx = player.currentMediaItemIndex.coerceAtLeast(0)
++            val before = clips.take(idx).sumOf { it.lengthMs }
++            val sp = clips.getOrNull(idx)?.speed ?: 1f
++            if (player.mediaItemCount == clips.size) pos = (before + (player.currentPosition / sp).toLong()).coerceIn(0, total)
 +            playing = player.isPlaying
 +            delay(80)
 +        }
@@ -1054,14 +1115,25 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +
 +    fun seek(ms: Long) {
 +        val (i, off) = locate(clips, ms)
-+        player.seekTo(i, off); pos = ms
++        player.seekTo(i, (off * clips[i].speed).toLong()); pos = ms; applyItem()
 +    }
 +
 +    fun startExport() {
-+        if (exportText != null) return
++        if (exportText == "Exporting") return
 +        exportText = "Exporting"; exportProgress = 0f; exported = null
 +        val out = File(ctx.cacheDir, "gw-export.mp4").also { it.delete() }
-+        val items = clips.map { EditedMediaItem.Builder(it.toMediaItem()).build() }
++        val items = clips.map { c ->
++            val audio = mutableListOf<AudioProcessor>()
++            val video = mutableListOf<Effect>()
++            if (c.speed != 1f) { audio.add(SonicAudioProcessor().apply { setSpeed(c.speed) }); video.add(SpeedChangeEffect(c.speed)) }
++            if (c.volume != 1f) {
++                audio.add(ChannelMixingAudioProcessor().apply {
++                    putChannelMixingMatrix(ChannelMixingMatrix.create(1, 1).scaleBy(c.volume))
++                    putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(c.volume))
++                })
++            }
++            EditedMediaItem.Builder(c.toMediaItem()).setEffects(Effects(audio, video)).build()
++        }
 +        val composition = Composition.Builder(listOf(EditedMediaItemSequence(items))).build()
 +        val transformer = Transformer.Builder(ctx)
 +            .setVideoMimeType(MimeTypes.VIDEO_H264)
@@ -1079,28 +1151,32 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +            }).build()
 +        transformer.start(composition, out.absolutePath)
 +        val holder = ProgressHolder()
-+        android.os.Handler(android.os.Looper.getMainLooper()).post(object : Runnable {
++        val h = android.os.Handler(android.os.Looper.getMainLooper())
++        h.post(object : Runnable {
 +            override fun run() {
 +                if (exportText == "Exporting") {
 +                    if (transformer.getProgress(holder) != Transformer.PROGRESS_STATE_NOT_STARTED) exportProgress = holder.progress / 100f
-+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 200)
++                    h.postDelayed(this, 200)
 +                }
 +            }
 +        })
 +    }
 +    LaunchedEffect(auto) { if (auto) { delay(1500); startExport() } }
 +
++    val sel = selected.coerceIn(0, clips.lastIndex)
 +    Column(Modifier.fillMaxSize().background(Dark).statusBarsPadding().navigationBarsPadding()) {
-+        // Top bar
-+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-+            Box(Modifier.size(44.dp).pressable(onBack), contentAlignment = Alignment.Center) { BackIcon() }
++        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
++            Box(Modifier.size(44.dp).pressable(goBack), contentAlignment = Alignment.Center) { BackIcon() }
++            Text("Undo", color = if (undo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
++                modifier = Modifier.pressable { if (undo.isNotEmpty()) { redo.add(clips); clips = undo.removeAt(undo.lastIndex); store.save(Project(initial.id, initial.name, clips, 0)) } }.padding(horizontal = 10.dp, vertical = 8.dp))
++            Text("Redo", color = if (redo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
++                modifier = Modifier.pressable { if (redo.isNotEmpty()) { undo.add(clips); clips = redo.removeAt(redo.lastIndex); store.save(Project(initial.id, initial.name, clips, 0)) } }.padding(horizontal = 10.dp, vertical = 8.dp))
 +            Spacer(Modifier.weight(1f))
 +            Row(
 +                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).pressable { startExport() }.padding(horizontal = 20.dp),
 +                verticalAlignment = Alignment.CenterVertically,
 +            ) { Text("Export", color = Color.White, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp) }
 +        }
-+        // Preview
 +        Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 12.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
 +            AndroidView(
 +                factory = { c -> PlayerView(c).apply {
@@ -1113,8 +1189,8 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(12.dp)) {
 +                    Text(exportText!!, color = Color.White, fontFamily = Body, fontSize = 14.sp)
 +                    if (exportText == "Exporting") LinearProgressIndicator(progress = { exportProgress }, color = Green, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
-+                    if (exported != null) Row {
-+                        Text("Share", color = Green, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp,
++                    if (exportText != "Exporting") Row {
++                        if (exported != null) Text("Share", color = Green, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 15.sp,
 +                            modifier = Modifier.padding(top = 8.dp, end = 24.dp).pressable { share(ctx, exported!!) })
 +                        Text("Close", color = Color.White, fontFamily = Body, fontSize = 15.sp,
 +                            modifier = Modifier.padding(top = 8.dp).pressable { exportText = null })
@@ -1122,7 +1198,6 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +                }
 +            }
 +        }
-+        // Transport
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
 +            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp, fontFeatureSettings = "tnum")
 +            Spacer(Modifier.weight(1f))
@@ -1132,9 +1207,8 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +                contentAlignment = Alignment.Center,
 +            ) { PlayPauseIcon(playing) }
 +            Spacer(Modifier.weight(1f))
-+            Text("1080P", color = Ink3, fontFamily = Body, fontSize = 12.sp)
++            Text("${clips.size} clips", color = Ink3, fontFamily = Body, fontSize = 12.sp)
 +        }
-+        // Timeline
 +        val dpPerSec = 48
 +        val scroll = rememberScrollState()
 +        val dens = LocalContext.current.resources.displayMetrics.density
@@ -1143,11 +1217,10 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +            Row(Modifier.fillMaxSize().horizontalScroll(scroll).padding(horizontal = 180.dp)) {
 +                clips.forEachIndexed { i, c ->
 +                    val w = (c.lengthMs / 1000f * dpPerSec).coerceAtLeast(24f).dp
-+                    ClipBlock(c, w, i == selected) { selected = i; seek(clips.take(i).sumOf { it.lengthMs }) }
++                    ClipBlock(c, w, i == sel) { selected = i; seek(clips.take(i).sumOf { it.lengthMs }) }
 +                    Spacer(Modifier.width(3.dp))
 +                }
 +            }
-+            // The playhead, fixed in the middle; the scrubber below moves it.
 +        }
 +        Slider(
 +            value = if (total > 0) pos.toFloat() / total else 0f,
@@ -1155,29 +1228,45 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +            colors = SliderDefaults.colors(thumbColor = Green, activeTrackColor = Green, inactiveTrackColor = DarkCard),
 +            modifier = Modifier.padding(horizontal = 14.dp),
 +        )
-+        // Tools
++        if (panel == "speed") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
++            listOf(0.25f, 0.5f, 0.75f, 1f, 1.5f, 2f, 3f, 4f).forEach { v ->
++                ToolChip("${if (v % 1f == 0f) v.toInt().toString() else v.toString()}x", on = clips[sel].speed == v) {
++                    commit(clips.toMutableList().also { it[sel] = it[sel].copy(speed = v) }) }
++            }
++        }
++        if (panel == "volume") Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
++            listOf(0f, 0.5f, 1f).forEach { v ->
++                ToolChip(if (v == 0f) "Mute" else "${(v * 100).toInt()}%", on = clips[sel].volume == v) {
++                    commit(clips.toMutableList().also { it[sel] = it[sel].copy(volume = v) }) }
++            }
++        }
 +        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp)) {
++            ToolChip("Add") { onAdd() }
 +            ToolChip("Split") {
 +                val (i, off) = locate(clips, pos)
 +                val c = clips[i]
 +                if (off > 200 && c.lengthMs - off > 200) {
-+                    val a = c.copy(endMs = c.startMs + off)
-+                    val b = c.copy(id = java.util.UUID.randomUUID().toString(), startMs = c.startMs + off)
-+                    onClips(clips.toMutableList().also { it[i] = a; it.add(i + 1, b) }); selected = i
++                    val cut = c.startMs + (off * c.speed).toLong()
++                    val a = c.copy(endMs = cut)
++                    val b = c.copy(id = java.util.UUID.randomUUID().toString(), startMs = cut)
++                    commit(clips.toMutableList().also { it[i] = a; it.add(i + 1, b) }); selected = i
 +                }
 +            }
 +            ToolChip("Trim start") {
-+                val (i, off) = locate(clips, pos)
-+                val c = clips[i]
-+                if (c.lengthMs - off > 200) onClips(clips.toMutableList().also { it[i] = c.copy(startMs = c.startMs + off) })
++                val (i, off) = locate(clips, pos); val c = clips[i]
++                if (c.lengthMs - off > 200) commit(clips.toMutableList().also { it[i] = c.copy(startMs = c.startMs + (off * c.speed).toLong()) })
 +            }
 +            ToolChip("Trim end") {
-+                val (i, off) = locate(clips, pos)
-+                val c = clips[i]
-+                if (off > 200) onClips(clips.toMutableList().also { it[i] = c.copy(endMs = c.startMs + off) })
++                val (i, off) = locate(clips, pos); val c = clips[i]
++                if (off > 200) commit(clips.toMutableList().also { it[i] = c.copy(endMs = c.startMs + (off * c.speed).toLong()) })
 +            }
++            ToolChip("Speed", on = panel == "speed") { panel = if (panel == "speed") "" else "speed" }
++            ToolChip("Volume", on = panel == "volume") { panel = if (panel == "volume") "" else "volume" }
++            ToolChip("Duplicate") { commit(clips.toMutableList().also { it.add(sel + 1, it[sel].copy(id = java.util.UUID.randomUUID().toString())) }) }
++            ToolChip("Move left") { if (sel > 0) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel - 1) }); selected = sel - 1 } }
++            ToolChip("Move right") { if (sel < clips.lastIndex) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel + 1) }); selected = sel + 1 } }
 +            ToolChip("Delete") {
-+                if (clips.size > 1) { val s = selected.coerceIn(0, clips.lastIndex); onClips(clips.toMutableList().also { it.removeAt(s) }); selected = 0 }
++                if (clips.size > 1) { commit(clips.toMutableList().also { it.removeAt(sel) }); selected = 0 }
 +            }
 +        }
 +        Spacer(Modifier.height(6.dp))
@@ -1186,9 +1275,8 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +
 +@Composable
 +fun ClipBlock(c: Clip, w: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: () -> Unit) {
-+    val ctx = LocalContext.current
-+    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.uri, c.startMs) {
-+        value = withContext(Dispatchers.IO) { Probe.frame(ctx, c.uri, c.startMs)?.asImageBitmap() }
++    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.path, c.startMs) {
++        value = withContext(Dispatchers.IO) { Probe.frame(c.path, c.startMs)?.asImageBitmap() }
 +    }
 +    Box(
 +        Modifier.padding(top = 11.dp).width(w).height(64.dp).clip(RoundedCornerShape(12.dp)).background(DarkCard)
@@ -1197,17 +1285,20 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +    ) {
 +        val t = thumb
 +        if (t != null) Row(Modifier.fillMaxSize()) {
-+            // The first frame tiled across the clip: real filmstrips come with the engine work.
 +            val n = (w.value / 40).toInt().coerceAtLeast(1)
 +            repeat(n) { Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
 +        }
++        if (c.speed != 1f || c.volume != 1f) Text(
++            (if (c.speed != 1f) "${c.speed}x " else "") + (if (c.volume == 0f) "mute" else if (c.volume != 1f) "vol" else ""),
++            color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(4.dp).background(Color(0x99000000)).padding(horizontal = 4.dp),
++        )
 +    }
 +}
 +
 +@Composable
-+fun ToolChip(label: String, onClick: () -> Unit) {
++fun ToolChip(label: String, on: Boolean = false, onClick: () -> Unit) {
 +    Box(
-+        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(DarkCard).pressable(onClick).padding(horizontal = 18.dp),
++        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Green else DarkCard).pressable(onClick).padding(horizontal = 18.dp),
 +        contentAlignment = Alignment.Center,
 +    ) { Text(label, color = Color.White, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
 +}
@@ -1242,64 +1333,106 @@ index 0000000000000000000000000000000000000000..c4a87b46c511dd9aa7bde1bd9bb6c495
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..8e40dc3f528a4febf949df167fc16e709f80e86e
+index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ceecddd245
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,97 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
 +import android.graphics.Bitmap
 +import android.media.MediaMetadataRetriever
 +import android.net.Uri
++import org.json.JSONArray
++import org.json.JSONObject
++import java.io.File
 +import java.util.UUID
 +
-+/** One piece of the timeline: a stretch of a source video, [startMs, endMs). */
++/** One piece of the timeline: a stretch [startMs, endMs) of a copied source file, played at [speed]. */
 +data class Clip(
 +    val id: String = UUID.randomUUID().toString(),
-+    val uri: Uri,
++    val path: String,
 +    val name: String,
 +    val sourceMs: Long,
 +    val startMs: Long,
 +    val endMs: Long,
++    val speed: Float = 1f,
++    val volume: Float = 1f,
 +) {
-+    val lengthMs: Long get() = (endMs - startMs).coerceAtLeast(0)
++    val uri: Uri get() = Uri.fromFile(File(path))
++    /** How long it plays on the timeline. */
++    val lengthMs: Long get() = (((endMs - startMs).coerceAtLeast(0)) / speed).toLong()
 +}
 +
-+/** How long a video is, and one frame from near its start, read off the main thread. */
-+object Probe {
-+    fun duration(context: Context, uri: Uri): Long {
-+        val r = MediaMetadataRetriever()
-+        return try {
-+            r.setDataSource(context, uri)
-+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-+        } catch (e: Exception) {
-+            0L
-+        } finally {
-+            runCatching { r.release() }
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long)
++
++/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
++class Store(private val ctx: Context) {
++    private val dir = File(ctx.filesDir, "projects").apply { mkdirs() }
++    val mediaDir = File(ctx.filesDir, "media").apply { mkdirs() }
++
++    fun save(p: Project) {
++        val arr = JSONArray()
++        p.clips.forEach { c ->
++            arr.put(JSONObject().put("id", c.id).put("path", c.path).put("name", c.name).put("source", c.sourceMs)
++                .put("start", c.startMs).put("end", c.endMs).put("speed", c.speed.toDouble()).put("volume", c.volume.toDouble()))
 +        }
++        val o = JSONObject().put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
++        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
++        tmp.renameTo(File(dir, p.id + ".json"))
 +    }
 +
-+    fun frame(context: Context, uri: Uri, atMs: Long): Bitmap? {
++    fun load(f: File): Project? = try {
++        val o = JSONObject(f.readText()); val a = o.getJSONArray("clips")
++        val clips = (0 until a.length()).map { a.getJSONObject(it) }.map {
++            Clip(it.getString("id"), it.getString("path"), it.getString("name"), it.getLong("source"), it.getLong("start"), it.getLong("end"),
++                it.optDouble("speed", 1.0).toFloat(), it.optDouble("volume", 1.0).toFloat())
++        }.filter { File(it.path).exists() }
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"))
++    } catch (e: Exception) { null }
++
++    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
++
++    fun delete(p: Project) { File(dir, p.id + ".json").delete() }
++
++    /** Copies a picked video into the app, returns it as a whole-length clip. */
++    fun import(uri: Uri): Clip? = try {
++        val out = File(mediaDir, UUID.randomUUID().toString() + ".mp4")
++        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
++        val ms = Probe.duration(out.absolutePath)
++        if (ms <= 0) { out.delete(); null } else Clip(path = out.absolutePath, name = "Clip", sourceMs = ms, startMs = 0, endMs = ms)
++    } catch (e: Exception) { null }
++
++    fun fromFile(f: File): Clip? {
++        val ms = Probe.duration(f.absolutePath)
++        return if (ms > 0) Clip(path = f.absolutePath, name = "Clip", sourceMs = ms, startMs = 0, endMs = ms) else null
++    }
++}
++
++object Probe {
++    fun duration(path: String): Long {
 +        val r = MediaMetadataRetriever()
 +        return try {
-+            r.setDataSource(context, uri)
++            r.setDataSource(path)
++            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
++        } catch (e: Exception) { 0L } finally { runCatching { r.release() } }
++    }
++
++    fun frame(path: String, atMs: Long): Bitmap? {
++        val r = MediaMetadataRetriever()
++        return try {
++            r.setDataSource(path)
 +            val full = r.getFrameAtTime(atMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST_SYNC) ?: return null
 +            val h = 160
 +            val w = (full.width * h / full.height.coerceAtLeast(1)).coerceAtLeast(1)
 +            Bitmap.createScaledBitmap(full, w, h, true)
-+        } catch (e: Exception) {
-+            null
-+        } finally {
-+            runCatching { r.release() }
-+        }
++        } catch (e: Exception) { null } finally { runCatching { r.release() } }
 +    }
 +}
 +
 +fun timecode(ms: Long): String {
 +    val s = ms / 1000
-+    val tenth = (ms % 1000) / 100
-+    return "%d:%02d.%d".format(s / 60, s % 60, tenth)
++    return "%d:%02d.%d".format(s / 60, s % 60, (ms % 1000) / 100)
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 new file mode 100644
