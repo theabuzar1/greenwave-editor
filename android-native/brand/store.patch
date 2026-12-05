@@ -839,7 +839,7 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..a6dd1aabda7d414cd95a42dec97bda863bad58f6
+index 0000000000000000000000000000000000000000..11ff5ba84a63a6d07bbb98fba5294e422cbba36e
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 @@ -0,0 +1,488 @@
@@ -1026,7 +1026,7 @@ index 0000000000000000000000000000000000000000..a6dd1aabda7d414cd95a42dec97bda86
 +                    ) {
 +                        Column(Modifier.weight(1f)) {
 +                            Text(p.name, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
-+                            Text("${p.clips.size} clips, ${timecode(p.clips.sumOf { it.lengthMs })}", fontFamily = Body, fontSize = 13.sp, color = Ink3, fontFeatureSettings = "tnum")
++                            Text("${p.clips.size} clips, ${timecode(p.clips.sumOf { it.lengthMs })}", fontFamily = Body, fontSize = 13.sp, color = Ink3, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
 +                        }
 +                        Text("Delete", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.pressable { onDelete(p) }.padding(8.dp))
 +                    }
@@ -1199,7 +1199,7 @@ index 0000000000000000000000000000000000000000..a6dd1aabda7d414cd95a42dec97bda86
 +            }
 +        }
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-+            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp, fontFeatureSettings = "tnum")
++            Text("${timecode(pos)} / ${timecode(total)}", color = Color.White, fontFamily = Body, fontSize = 13.sp, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
 +            Spacer(Modifier.weight(1f))
 +            Box(
 +                Modifier.size(52.dp).clip(CircleShape).background(Green)
@@ -1436,13 +1436,14 @@ index 0000000000000000000000000000000000000000..47a9b3965944d8d5435cdae369f938ce
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..927d64971dc0381247ec53dfa30231f7f2edd6b2
+index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33c27a43a8
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,59 @@
 +package studio.greenwave.editor
 +
-+import android.view.HapticFeedbackType
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.runtime.getValue
 +import androidx.compose.animation.core.Spring
 +import androidx.compose.animation.core.animateFloatAsState
 +import androidx.compose.animation.core.spring
