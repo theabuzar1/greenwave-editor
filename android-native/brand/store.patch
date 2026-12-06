@@ -1733,7 +1733,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..9faf40d655a8c4ce7cc313b0ed9ced834ddc3bb5 100644
+index d7ffe2f7feb454024577a04e94528c4ca32d4314..0d1023bacc7dee5d87db8a3916fb4b966552199f 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -1741,7 +1741,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..9faf40d655a8c4ce7cc313b0ed9ced83
  
  [workspace.package]
 -version = "0.3.1"
-+version = "0.3.2"
++version = "0.3.3"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
