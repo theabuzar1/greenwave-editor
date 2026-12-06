@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3fd5b530b26b347888dd8bf7fb8fa59b829f205
+index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0dc533627
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,653 @@
+@@ -0,0 +1,665 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -904,6 +904,7 @@ index 0000000000000000000000000000000000000000..d3fd5b530b26b347888dd8bf7fb8fa59
 +import app.concat.editor.R
 +import kotlinx.coroutines.Dispatchers
 +import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
 +import kotlinx.coroutines.withContext
 +import java.io.File
 +import androidx.media3.common.audio.AudioProcessor
@@ -922,6 +923,7 @@ index 0000000000000000000000000000000000000000..d3fd5b530b26b347888dd8bf7fb8fa59
 +import androidx.media3.effect.Presentation
 +import androidx.media3.transformer.DefaultEncoderFactory
 +import androidx.media3.transformer.VideoEncoderSettings
++import android.widget.Toast
 +import android.text.SpannableString
 +import android.text.Spanned
 +import android.text.style.ForegroundColorSpan
@@ -977,6 +979,7 @@ index 0000000000000000000000000000000000000000..d3fd5b530b26b347888dd8bf7fb8fa59
 +    var busy by remember { mutableStateOf(false) }
 +    val auto = smoke?.name == "AUTO"
 +    val scope = rememberCoroutineScope()
++    val rootCtx = androidx.compose.ui.platform.LocalContext.current
 +
 +    LaunchedEffect(smoke) {
 +        if (smoke != null) {
@@ -990,36 +993,45 @@ index 0000000000000000000000000000000000000000..d3fd5b530b26b347888dd8bf7fb8fa59
 +        }
 +    }
 +
-+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
-+        if (uris.isNotEmpty()) pendingPick = uris
-+    }
 +    var addTick by remember { mutableIntStateOf(0) }
 +    var musicTick by remember { mutableIntStateOf(0) }
 +    var musicAdded by remember { mutableStateOf<Music?>(null) }
 +    var pendingAudio by remember { mutableStateOf<Uri?>(null) }
-+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) pendingAudio = uri }
-+    LaunchedEffect(pendingAudio) {
-+        val u = pendingAudio ?: return@LaunchedEffect
-+        pendingAudio = null
-+        val m = withContext(Dispatchers.IO) { store.importAudio(u) }
-+        if (m != null) { musicAdded = m; musicTick++ }
++    var importError by remember { mutableStateOf<String?>(null) }
++    fun importAudioNow(u: Uri) {
++        scope.launch {
++            val m = try { withContext(Dispatchers.IO) { store.importAudio(u) } } catch (e: Throwable) { null }
++            if (m != null) { musicAdded = m; musicTick++ } else importError = "Could not read that audio file."
++        }
 +    }
++    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) importAudioNow(uri) }
 +    var added by remember { mutableStateOf<List<Clip>>(emptyList()) }
-+    LaunchedEffect(pendingPick) {
-+        val p = pendingPick ?: return@LaunchedEffect
-+        pendingPick = null
-+        busy = true
-+        val made = withContext(Dispatchers.IO) { p.mapNotNull { store.import(it) } }
-+        busy = false
-+        if (made.isEmpty()) return@LaunchedEffect
-+        if (pickMode == 0) {
-+            val pr = Project(java.util.UUID.randomUUID().toString(), "Project " + (projects.size + 1), made, 0)
-+            withContext(Dispatchers.IO) { store.save(pr) }
-+            project = pr
-+        } else { added = made; addTick++ }
++    fun importNow(p: List<Uri>) {
++        // Runs in the screen's own scope. It used to be a LaunchedEffect keyed on the picked list, which
++        // cancelled itself the moment it cleared that list, so "Importing" never finished on a real phone.
++        scope.launch {
++            busy = true
++            importError = null
++            val made = try { withContext(Dispatchers.IO) { p.mapNotNull { store.import(it) } } } catch (e: Throwable) { Log.e("concat", "import failed", e); emptyList() }
++            busy = false
++            Log.i("concat", "import: ${made.size} of ${p.size} clips")
++            if (made.isEmpty()) { importError = "Could not import that video. Try another one, or a shorter clip."; return@launch }
++            if (made.size < p.size) importError = "Some videos could not be imported."
++            if (pickMode == 0) {
++                val pr = Project(java.util.UUID.randomUUID().toString(), "Project " + (projects.size + 1), made, 0)
++                withContext(Dispatchers.IO) { store.save(pr) }
++                project = pr
++            } else { added = made; addTick++ }
++        }
 +    }
++    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
++        if (uris.isNotEmpty()) importNow(uris)
++    }
++    LaunchedEffect(Unit) { if (BuildConfig.SMOKE && smoke != null) { delay(4000); importNow(listOf(Uri.fromFile(File(smoke.path)))) } }
 +
 +    MaterialTheme {
++        val err = importError
++        if (err != null) LaunchedEffect(err) { Toast.makeText(rootCtx, err, Toast.LENGTH_LONG).show(); importError = null }
 +        val pr = project
 +        if (pr != null) {
 +            EditorScreen(pr, store, auto, added, addTick, musicAdded, musicTick,
