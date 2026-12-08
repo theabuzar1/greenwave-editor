@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0dc533627
+index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61c06e6ed9
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,665 @@
+@@ -0,0 +1,684 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1075,9 +1075,9 @@ index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0
 +                    ) {
 +                        Column(Modifier.weight(1f)) {
 +                            Text(p.name, fontFamily = Display, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
-+                            Text("${p.clips.size} clips, ${timecode(p.clips.sumOf { it.lengthMs })}", fontFamily = Body, fontSize = 13.sp, color = Ink3, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
++                            Text("${clipWord(p.clips.size)}, ${timecode(p.clips.sumOf { it.lengthMs })}", fontFamily = Body, fontSize = 13.sp, color = Ink3, style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
 +                        }
-+                        Text("Delete", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.pressable { onDelete(p) }.padding(8.dp))
++                        Text("Delete", fontFamily = Body, fontSize = 13.sp, color = Ink3, modifier = Modifier.pressable { onDelete(p) }.padding(horizontal = 14.dp, vertical = 12.dp))
 +                    }
 +                }
 +            }
@@ -1233,16 +1233,35 @@ index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0
 +            }
 +        })
 +    }
-+    LaunchedEffect(auto) { if (auto) { delay(1500); startExport(480, 1_000_000) } }
++    LaunchedEffect(auto) {
++        if (auto) {
++            delay(1500)
++            // CI smoke: exercise duplicate, undo and a music mix, then export at the WhatsApp preset.
++            val before = clips.size
++            commit(clips.toMutableList().also { it.add(1, it[0].copy(id = java.util.UUID.randomUUID().toString())) })
++            Log.i("concat", "smoke: duplicate: $before -> ${edit.clips.size} clips")
++            if (undo.isNotEmpty()) {
++                redo.add(edit); edit = undo.removeAt(undo.lastIndex)
++                Log.i("concat", "smoke: undo: back to ${edit.clips.size} clips")
++            }
++            val musicLen = Probe.duration(clips[0].path)
++            if (musicLen > 0) {
++                commitEdit(edit.copy(music = Music(clips[0].path, "SmokeTune", musicLen, 0.5f)))
++                Log.i("concat", "smoke: music set: SmokeTune ${musicLen}ms at 50%")
++            }
++            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
++            startExport(720, 2_000_000)
++        }
++    }
 +
 +    val sel = selected.coerceIn(0, clips.lastIndex)
 +    Column(Modifier.fillMaxSize().background(Dark).statusBarsPadding().navigationBarsPadding()) {
 +        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
 +            Box(Modifier.size(44.dp).pressable(goBack), contentAlignment = Alignment.Center) { BackIcon() }
 +            Text("Undo", color = if (undo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
-+                modifier = Modifier.pressable { if (undo.isNotEmpty()) { redo.add(edit); edit = undo.removeAt(undo.lastIndex); persist(edit) } }.padding(horizontal = 10.dp, vertical = 8.dp))
++                modifier = Modifier.pressable { if (undo.isNotEmpty()) { redo.add(edit); edit = undo.removeAt(undo.lastIndex); persist(edit) } }.padding(horizontal = 12.dp, vertical = 14.dp))
 +            Text("Redo", color = if (redo.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 14.sp,
-+                modifier = Modifier.pressable { if (redo.isNotEmpty()) { undo.add(edit); edit = redo.removeAt(redo.lastIndex); persist(edit) } }.padding(horizontal = 10.dp, vertical = 8.dp))
++                modifier = Modifier.pressable { if (redo.isNotEmpty()) { undo.add(edit); edit = redo.removeAt(redo.lastIndex); persist(edit) } }.padding(horizontal = 12.dp, vertical = 14.dp))
 +            Spacer(Modifier.weight(1f))
 +            Row(
 +                Modifier.height(38.dp).clip(RoundedCornerShape(19.dp)).background(Green).pressable { panel = if (panel == "export") "" else "export" }.padding(horizontal = 20.dp),
@@ -1286,7 +1305,7 @@ index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0
 +                contentAlignment = Alignment.Center,
 +            ) { PlayPauseIcon(playing) }
 +            Spacer(Modifier.weight(1f))
-+            Text("${clips.size} clips", color = Ink3, fontFamily = Body, fontSize = 12.sp)
++            Text(clipWord(clips.size), color = Ink3, fontFamily = Body, fontSize = 12.sp)
 +        }
 +        val dpPerSec = 48
 +        val scroll = rememberScrollState()
@@ -1443,7 +1462,7 @@ index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0
 +@Composable
 +fun ToolChip(label: String, on: Boolean = false, onClick: () -> Unit) {
 +    Box(
-+        Modifier.padding(horizontal = 4.dp).height(40.dp).clip(RoundedCornerShape(20.dp)).background(if (on) Green else DarkCard).pressable(onClick).padding(horizontal = 18.dp),
++        Modifier.padding(horizontal = 4.dp).height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (on) Green else DarkCard).pressable(onClick).padding(horizontal = 18.dp),
 +        contentAlignment = Alignment.Center,
 +    ) { Text(label, color = Color.White, fontFamily = Body, fontWeight = FontWeight.SemiBold, fontSize = 14.sp) }
 +}
@@ -1510,10 +1529,10 @@ index 0000000000000000000000000000000000000000..716bd0d44ed7f4b1f2bb90457674acb0
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..96b34af994ef14a516ab6b772eda17cae50045c5
+index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6ea9a03252
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,140 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -1652,6 +1671,8 @@ index 0000000000000000000000000000000000000000..96b34af994ef14a516ab6b772eda17ca
 +    val s = ms / 1000
 +    return "%d:%02d.%d".format(s / 60, s % 60, (ms % 1000) / 100)
 +}
++
++fun clipWord(n: Int) = if (n == 1) "1 clip" else "$n clips"
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33c27a43a8
@@ -1733,7 +1754,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..0d1023bacc7dee5d87db8a3916fb4b966552199f 100644
+index d7ffe2f7feb454024577a04e94528c4ca32d4314..206ab9f91b8e4bc4d01665a15ea72aac9f386b52 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -1741,7 +1762,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..0d1023bacc7dee5d87db8a3916fb4b96
  
  [workspace.package]
 -version = "0.3.1"
-+version = "0.3.3"
++version = "0.3.4"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
