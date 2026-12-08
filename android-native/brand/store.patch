@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61c06e6ed9
+index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e82700d56f
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,684 @@
+@@ -0,0 +1,702 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -864,6 +864,7 @@ index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61
 +import androidx.activity.result.PickVisualMediaRequest
 +import androidx.activity.result.contract.ActivityResultContracts
 +import androidx.compose.foundation.Image
++import androidx.compose.foundation.Canvas
 +import androidx.compose.foundation.background
 +import androidx.compose.foundation.border
 +import androidx.compose.foundation.clickable
@@ -878,6 +879,8 @@ index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.draw.clip
 +import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
 +import androidx.compose.ui.graphics.asImageBitmap
 +import androidx.compose.ui.layout.ContentScale
 +import androidx.compose.ui.platform.LocalContext
@@ -1249,6 +1252,8 @@ index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61
 +                commitEdit(edit.copy(music = Music(clips[0].path, "SmokeTune", musicLen, 0.5f)))
 +                Log.i("concat", "smoke: music set: SmokeTune ${musicLen}ms at 50%")
 +            }
++            val peaks = withContext(Dispatchers.IO) { Waveform.load(clips[0].path, ctx.filesDir) }
++            Log.i("concat", "smoke: waveform: ${peaks?.size ?: 0} buckets, peak ${peaks?.maxOrNull() ?: 0f}")
 +            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
 +            startExport(720, 2_000_000)
 +        }
@@ -1439,8 +1444,12 @@ index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61
 +
 +@Composable
 +fun ClipBlock(c: Clip, w: androidx.compose.ui.unit.Dp, selected: Boolean, onClick: () -> Unit) {
++    val wfCtx = LocalContext.current
 +    val thumb by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, c.path, c.startMs) {
 +        value = withContext(Dispatchers.IO) { Probe.frame(c.path, c.startMs)?.asImageBitmap() }
++    }
++    val peaks by produceState<List<Float>?>(null, c.path) {
++        value = withContext(Dispatchers.IO) { Waveform.load(c.path, wfCtx.filesDir) }
 +    }
 +    Box(
 +        Modifier.padding(top = 11.dp).width(w).height(64.dp).clip(RoundedCornerShape(12.dp)).background(DarkCard)
@@ -1451,6 +1460,15 @@ index 0000000000000000000000000000000000000000..eef3d812eab87ac31f76b9ac35777a61
 +        if (t != null) Row(Modifier.fillMaxSize()) {
 +            val n = (w.value / 40).toInt().coerceAtLeast(1)
 +            repeat(n) { Image(t, null, contentScale = ContentScale.Crop, modifier = Modifier.weight(1f).fillMaxHeight()) }
++        }
++        val p = peaks
++        if (p != null) Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(20.dp).padding(horizontal = 2.dp)) {
++            val bw = size.width / p.size
++            val col = if (c.volume == 0f) Color(0x66FFFFFF) else Color(0xB3FFFFFF)
++            for (i in p.indices) {
++                val h = (p[i] * size.height).coerceAtLeast(2f)
++                drawRect(col, Offset(i * bw + bw * 0.15f, (size.height - h) / 2), Size((bw * 0.7f).coerceAtLeast(1f), h))
++            }
 +        }
 +        if (c.speed != 1f || c.volume != 1f) Text(
 +            (if (c.speed != 1f) "${c.speed}x " else "") + (if (c.volume == 0f) "mute" else if (c.volume != 1f) "vol" else ""),
@@ -1738,6 +1756,115 @@ index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33
 +        drawPath(path, color)
 +    }
 +}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..e57698c16fd0940d973cfc9886941c2c5a94283b
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
+@@ -0,0 +1,103 @@
++package studio.greenwave.editor
++
++import android.media.MediaCodec
++import android.media.MediaExtractor
++import android.media.MediaFormat
++import java.io.File
++import kotlin.math.abs
++
++/** Audio peaks (0..1) for drawing a waveform, decoded once per file and cached on disk beside the media. */
++object Waveform {
++    const val BUCKETS = 120
++    private val mem = HashMap<String, List<Float>>()
++
++    /** Blocking; call from a background thread. Returns null when the file has no decodable audio. */
++    fun load(path: String, cacheDir: File): List<Float>? {
++        mem[path]?.let { return it }
++        val disk = File(cacheDir, "wf-" + path.hashCode().toString(16))
++        if (disk.isFile) {
++            val b = disk.readBytes()
++            if (b.size == BUCKETS) {
++                val peaks = b.map { (it.toInt() and 0xff) / 255f }
++                mem[path] = peaks
++                return peaks
++            }
++        }
++        val peaks = extract(path) ?: return null
++        runCatching { disk.writeBytes(ByteArray(BUCKETS) { (peaks[it] * 255).toInt().toByte() }) }
++        mem[path] = peaks
++        return peaks
++    }
++
++    private fun extract(path: String): List<Float>? {
++        val extractor = MediaExtractor()
++        var codec: MediaCodec? = null
++        return try {
++            extractor.setDataSource(path)
++            var track = -1
++            for (i in 0 until extractor.trackCount) {
++                val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
++                if (mime.startsWith("audio/")) { track = i; break }
++            }
++            if (track < 0) return null
++            extractor.selectTrack(track)
++            val format = extractor.getTrackFormat(track)
++            val mime = format.getString(MediaFormat.KEY_MIME)!!
++            // Only plain 16-bit PCM output is handled; anything else is skipped rather than drawn wrong.
++            if (format.containsKey(MediaFormat.KEY_PCM_FORMAT) &&
++                format.getInteger(MediaFormat.KEY_PCM_FORMAT) != 2 /* PCM_16BIT */) return null
++            val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
++            val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
++            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
++            if (durationUs <= 0) return null
++            codec = MediaCodec.createDecoderByType(mime)
++            codec.configure(format, null, null, 0)
++            codec.start()
++            val peaks = FloatArray(BUCKETS)
++            val counts = IntArray(BUCKETS)
++            val info = MediaCodec.BufferInfo()
++            var eos = false
++            var guard = 0
++            while (!eos && guard++ < 4000) {
++                val inIdx = codec.dequeueInputBuffer(10_000)
++                if (inIdx >= 0) {
++                    val buf = codec.getInputBuffer(inIdx)!!
++                    val n = extractor.readSampleData(buf, 0)
++                    if (n < 0) codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
++                    else { codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0); extractor.advance() }
++                }
++                var outIdx = codec.dequeueOutputBuffer(info, 10_000)
++                while (outIdx >= 0) {
++                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) eos = true
++                    if (info.size > 0) {
++                        val out = codec.getOutputBuffer(outIdx)!!
++                        val bytes = ByteArray(info.size)
++                        out.get(bytes)
++                        val frameBytes = 2 * channels
++                        val frames = bytes.size / frameBytes
++                        val usPerFrame = 1_000_000.0 / rate
++                        var f = 0
++                        while (f < frames) {
++                            val s = abs((bytes[f * frameBytes + 1].toInt() shl 8) or (bytes[f * frameBytes].toInt() and 0xff)) / 32768f
++                            val t = info.presentationTimeUs + (f * usPerFrame).toLong()
++                            val b = ((t.toDouble() / durationUs) * BUCKETS).toInt().coerceIn(0, BUCKETS - 1)
++                            if (s > peaks[b]) peaks[b] = s
++                            counts[b]++
++                            f += 4 // sampling every 4th frame is plenty for 120 buckets
++                        }
++                    }
++                    codec.releaseOutputBuffer(outIdx, false)
++                    outIdx = codec.dequeueOutputBuffer(info, 0)
++                }
++            }
++            if (counts.sum() == 0) return null
++            peaks.map { it.coerceIn(0.03f, 1f) }
++        } catch (e: Exception) {
++            null
++        } finally {
++            runCatching { codec?.stop() }
++            runCatching { codec?.release() }
++            runCatching { extractor.release() }
++        }
++    }
++}
 diff --git a/android-native/gw-src/res/values/gw.xml b/android-native/gw-src/res/values/gw.xml
 new file mode 100644
 index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a98573202094f1ed63e
@@ -1754,7 +1881,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..206ab9f91b8e4bc4d01665a15ea72aac9f386b52 100644
+index d7ffe2f7feb454024577a04e94528c4ca32d4314..2d0dd0276dabfbe3869e13be60692b411e6761f5 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -1762,7 +1889,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..206ab9f91b8e4bc4d01665a15ea72aac
  
  [workspace.package]
 -version = "0.3.1"
-+version = "0.3.4"
++version = "0.3.5"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
