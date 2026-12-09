@@ -1077,10 +1077,10 @@ index 00000000..2eb5a429
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 00000000..dceccfd2
+index 00000000..006171c7
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,968 @@
+@@ -0,0 +1,969 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1360,7 +1360,8 @@ index 00000000..dceccfd2
 +    var selected by remember { mutableIntStateOf(0) }
 +    var pos by remember { mutableLongStateOf(0L) }
 +    var playing by remember { mutableStateOf(false) }
-+    var panel by remember { mutableStateOf("") }
++    // CI smoke: the motion panel (with its fade chips) is open when the screenshots are taken.
++    var panel by remember { mutableStateOf(if (BuildConfig.SMOKE) "motion" else "") }
 +    var exportText by remember { mutableStateOf<String?>(null) }
 +    var exportProgress by remember { mutableFloatStateOf(0f) }
 +    var exported by remember { mutableStateOf<Uri?>(null) }
@@ -2595,6 +2596,20 @@ index 00000000..cca299ad
 +        <item name="android:windowLightStatusBar">true</item>
 +    </style>
 +</resources>
+diff --git a/scripts/ci/smoke-android.sh b/scripts/ci/smoke-android.sh
+index 74dd2ff7..b41455e3 100755
+--- a/scripts/ci/smoke-android.sh
++++ b/scripts/ci/smoke-android.sh
+@@ -416,6 +416,9 @@ if [ -n "$export_clip" ]; then
+     adb shell input swipe $((sw * 70 / 100)) $((sh * 90 / 100)) $((sw * 20 / 100)) $((sh * 90 / 100)) 300 < /dev/null
+     sleep 2
+     adb exec-out screencap -p > "$out/editor-3-tools.png" 2>/dev/null
++    adb shell input tap $((sw * 12 / 100)) $((sh * 90 / 100)) < /dev/null
++    sleep 3
++    adb exec-out screencap -p > "$out/editor-4-filters.png" 2>/dev/null
+     adb logcat -d -v threadtime 2>/dev/null | grep -E 'FATAL EXCEPTION|panicked at' | head -n 5 > "$out/editor-fatal.txt"
+     adb pull /sdcard/Movies/GreenWave "$out/exported" < /dev/null > /dev/null 2>&1
+   ) || true
 diff --git a/src/Cargo.toml b/src/Cargo.toml
 index d7ffe2f7..c37a1e21 100644
 --- a/src/Cargo.toml
