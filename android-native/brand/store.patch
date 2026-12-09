@@ -975,10 +975,10 @@ index 0000000..3711acd
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000..d062c24
+index 0000000..45da844
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,920 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1014,6 +1014,7 @@ index 0000000..d062c24
 +import androidx.compose.ui.Alignment
 +import androidx.compose.ui.Modifier
 +import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.graphicsLayer
 +import androidx.compose.ui.graphics.Color
 +import androidx.compose.ui.geometry.Offset
 +import androidx.compose.ui.geometry.Size
@@ -1265,7 +1266,7 @@ index 0000000..d062c24
 +    var silenceNote by remember { mutableStateOf("") }
 +    var beatNote by remember { mutableStateOf("") }
 +
-+    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand)) }.start() }
++    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand, e.motion)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
 +    fun commit(new: List<Clip>) = commitEdit(edit.copy(clips = new))
 +    val goBack = { persist(edit); onBack() }
@@ -1345,6 +1346,18 @@ index 0000000..d062c24
 +        val cb = Composition.Builder(sequences)
 +        val vfx = mutableListOf<Effect>()
 +        vfx.addAll(filterEffects(edit.filter))
++        // Keyframes: the zoom and the drift run from their first value to their last over the whole video.
++        if (edit.motion.kind != 0) {
++            val span = total.coerceAtLeast(1)
++            vfx.add(
++                when (edit.motion.kind) {
++                    1 -> MotionTransform(1f, 1.25f, 0f, 0f, span)
++                    2 -> MotionTransform(1.25f, 1f, 0f, 0f, span)
++                    3 -> MotionTransform(1.12f, 1.12f, -0.12f, 0f, span)
++                    else -> MotionTransform(1.12f, 1.12f, 0.12f, 0f, span)
++                }
++            )
++        }
 +        val overlays = mutableListOf<TextureOverlay>()
 +        edit.brand?.let { b ->
 +            val bmp = android.graphics.BitmapFactory.decodeFile(b.path)
@@ -1496,6 +1509,8 @@ index 0000000..d062c24
 +            if (logoFile.isFile) {
 +                commitEdit(edit.copy(brand = Brand(logoFile.absolutePath, "SmokeLogo", 3, 2, 0.9f)))
 +                Log.i("concat", "smoke: brand: logo set, ${logoFile.length()} bytes, bottom right")
++                commitEdit(edit.copy(motion = Motion(1)))
++                Log.i("concat", "smoke: motion: zoom in set")
 +            }
 +            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
 +            startExport(720, 2_000_000)
@@ -1522,7 +1537,12 @@ index 0000000..d062c24
 +                    this.player = player; useController = false
 +                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 +                } },
-+                modifier = Modifier.fillMaxSize(),
++                modifier = Modifier.fillMaxSize().graphicsLayer {
++                    val t = (pos.toFloat() / total.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
++                    scaleX = when (edit.motion.kind) { 1 -> 1f + 0.25f * t; 2 -> 1.25f - 0.25f * t; 3, 4 -> 1.12f; else -> 1f }
++                    scaleY = scaleX
++                    translationX = when (edit.motion.kind) { 3 -> -0.12f * t; 4 -> 0.12f * t; else -> 0f } * size.width
++                },
 +            )
 +            edit.texts.forEach { t ->
 +                if (pos >= t.startMs && pos < t.endMs) {
@@ -1597,6 +1617,17 @@ index 0000000..d062c24
 +                if (total > 30_500) { panel = ""; exportText = "WhatsApp status is 30 s at most. Trim the video to 30 s first."; exported = null }
 +                else { panel = ""; startExport(720, 2_000_000) }
 +            }
++        }
++        if (panel == "motion") {
++            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                listOf("Off" to 0, "Zoom in" to 1, "Zoom out" to 2, "Pan right" to 3, "Pan left" to 4).forEach { (n, v) ->
++                    ToolChip(n, on = edit.motion.kind == v) { commitEdit(edit.copy(motion = Motion(v))) }
++                }
++            }
++            Text(
++                "Keyframes: the movement starts where the video starts and lands on its last value at the end, in the preview and in the export. Undo brings the old one back.",
++                color = Ink3, fontFamily = Body, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
++            )
 +        }
 +        if (panel == "filter") {
 +            val f = edit.filter
@@ -1744,6 +1775,7 @@ index 0000000..d062c24
 +            ToolChip("Volume", on = panel == "volume") { panel = if (panel == "volume") "" else "volume" }
 +            ToolChip("Silence", on = panel == "silence") { panel = if (panel == "silence") "" else "silence" }
 +            ToolChip("Beats", on = panel == "beats") { panel = if (panel == "beats") "" else "beats" }
++            ToolChip("Motion", on = panel == "motion") { panel = if (panel == "motion") "" else "motion" }
 +            ToolChip("Brand", on = panel == "brand") { panel = if (panel == "brand") "" else "brand" }
 +            ToolChip("Duplicate") { commit(clips.toMutableList().also { it.add(sel + 1, it[sel].copy(id = java.util.UUID.randomUUID().toString())) }) }
 +            ToolChip("Move left") { if (sel > 0) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel - 1) }); selected = sel - 1 } }
@@ -1869,10 +1901,10 @@ index 0000000..d062c24
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000..071f97b
+index 0000000..bcd646c
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,161 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -1917,14 +1949,17 @@ index 0000000..071f97b
 +/** A look and three sliders for the whole video. look: 0 none, 1 warm, 2 cool, 3 black and white, 4 vivid. Sliders are -1..1. */
 +data class Filter(val look: Int = 0, val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f)
 +
++/** Keyframed movement over the whole video: 0 none, 1 zoom in, 2 zoom out, 3 pan right, 4 pan left. */
++data class Motion(val kind: Int = 0)
++
 +/** A logo drawn over the whole video. pos: 0 top left, 1 top right, 2 bottom left, 3 bottom right. size: 1 small, 2 medium, 3 large. */
 +data class Brand(val path: String, val name: String, val pos: Int = 3, val size: Int = 2, val opacity: Float = 0.85f)
 +
 +/** Everything an undo step has to bring back. */
-+data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null)
++data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion())
 +
-+data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null) {
-+    val edit: Edit get() = Edit(clips, texts, music, filter, brand)
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion()) {
++    val edit: Edit get() = Edit(clips, texts, music, filter, brand, motion)
 +}
 +
 +/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
@@ -1943,6 +1978,7 @@ index 0000000..071f97b
 +        val o = JSONObject().put("texts", ta).put("filter", JSONObject().put("look", p.filter.look).put("b", p.filter.brightness.toDouble()).put("c", p.filter.contrast.toDouble()).put("s", p.filter.saturation.toDouble())).apply {
 +            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble())) }
 +            p.brand?.let { b -> put("brand", JSONObject().put("path", b.path).put("name", b.name).put("pos", b.pos).put("size", b.size).put("opacity", b.opacity.toDouble())) }
++            put("motion", JSONObject().put("kind", p.motion.kind))
 +        }.put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
 +        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
 +        tmp.renameTo(File(dir, p.id + ".json"))
@@ -1964,7 +2000,8 @@ index 0000000..071f97b
 +        val brand = o.optJSONObject("brand")?.let {
 +            Brand(it.getString("path"), it.optString("name", "Logo"), it.optInt("pos", 3), it.optInt("size", 2), it.optDouble("opacity", 0.85).toFloat())
 +        }?.takeIf { File(it.path).exists() }
-+        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand)
++        val motion = o.optJSONObject("motion")?.let { Motion(it.optInt("kind", 0)) } ?: Motion()
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand, motion)
 +    } catch (e: Exception) { null }
 +
 +    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
@@ -2029,6 +2066,40 @@ index 0000000..071f97b
 +}
 +
 +fun clipWord(n: Int) = if (n == 1) "1 clip" else "$n clips"
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Motion.kt b/android-native/gw-src/java/studio/greenwave/editor/Motion.kt
+new file mode 100644
+index 0000000..50442c3
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Motion.kt
+@@ -0,0 +1,28 @@
++package studio.greenwave.editor
++
++import android.graphics.Matrix
++import androidx.media3.effect.MatrixTransformation
++
++/**
++ * Keyframes for the picture: a zoom and a drift that move from where they start to where they end
++ * over the whole video, so a clip can push in slowly, ease out, or slide across.
++ *
++ * Media3 asks for the matrix at each frame's time, which is exactly what a keyframe is: the same
++ * values are drawn in the preview and burnt into the export, so what he sees is what he gets.
++ */
++class MotionTransform(
++    private val fromScale: Float,
++    private val toScale: Float,
++    private val toX: Float,
++    private val toY: Float,
++    private val totalMs: Long,
++) : MatrixTransformation {
++    override fun getMatrix(presentationTimeUs: Long): Matrix {
++        val t = if (totalMs <= 0L) 0f else (presentationTimeUs / 1000f / totalMs).coerceIn(0f, 1f)
++        val scale = fromScale + (toScale - fromScale) * t
++        val matrix = Matrix()
++        matrix.postScale(scale, scale)
++        matrix.postTranslate(toX * t, toY * t)
++        return matrix
++    }
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Silence.kt b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
 new file mode 100644
 index 0000000..161b3f9
