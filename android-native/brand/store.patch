@@ -973,12 +973,73 @@ index 0000000..3711acd
 +        Log.i("concat", "start: done")
 +    }
 +}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Lut.kt b/android-native/gw-src/java/studio/greenwave/editor/Lut.kt
+new file mode 100644
+index 0000000..2eb5a42
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Lut.kt
+@@ -0,0 +1,55 @@
++package studio.greenwave.editor
++
++import java.io.File
++
++/**
++ * Reads a .cube file, the colour lookup table every grading tool can export (Premiere, Resolve,
++ * CapCut's LUT packs), into the cube Media3's colour effect wants.
++ *
++ * A .cube lists its colours with red changing fastest, then green, then blue. Media3 indexes the
++ * cube as [red][green][blue] with an ARGB int in each cell, so the file's order is unwrapped into
++ * that shape once, when the LUT is imported.
++ */
++object Lut {
++    /** A parsed LUT: its size per side and the colours, [red][green][blue]. */
++    class Cube(val size: Int, val colors: Array<Array<IntArray>>)
++
++    /** The LUT in [file], or null when it is not a 3D LUT this can read. */
++    fun read(file: File): Cube? {
++        try {
++        var size = 0
++        val values = mutableListOf<FloatArray>()
++        file.forEachLine { raw ->
++            val line = raw.trim()
++            if (line.isEmpty() || line.startsWith("#")) return@forEachLine
++            if (line.startsWith("LUT_3D_SIZE")) {
++                size = line.split(Regex("\\s+")).getOrNull(1)?.toIntOrNull() ?: 0
++                return@forEachLine
++            }
++            if (line.startsWith("TITLE") || line.startsWith("DOMAIN_") || line.startsWith("LUT_1D_SIZE")) return@forEachLine
++            val parts = line.split(Regex("\\s+"))
++            if (parts.size >= 3) {
++                val r = parts[0].toFloatOrNull()
++                val g = parts[1].toFloatOrNull()
++                val b = parts[2].toFloatOrNull()
++                if (r != null && g != null && b != null) values.add(floatArrayOf(r, g, b))
++            }
++        }
++        if (size < 2 || size > 128 || values.size < size * size * size) return null
++        val cube = Array(size) { Array(size) { IntArray(size) } }
++        var i = 0
++        for (bi in 0 until size) for (gi in 0 until size) for (ri in 0 until size) {
++            val v = values[i++]
++            cube[ri][gi][bi] = argb(v[0], v[1], v[2])
++        }
++        return Cube(size, cube)
++        } catch (e: Exception) {
++            return null
++        }
++    }
++
++    private fun channel(v: Float): Int = (v.coerceIn(0f, 1f) * 255f + 0.5f).toInt()
++
++    private fun argb(r: Float, g: Float, b: Float): Int =
++        (0xFF shl 24) or (channel(r) shl 16) or (channel(g) shl 8) or channel(b)
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000..45da844
+index 0000000..fbf9f7a
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,920 @@
+@@ -0,0 +1,949 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1266,7 +1327,7 @@ index 0000000..45da844
 +    var silenceNote by remember { mutableStateOf("") }
 +    var beatNote by remember { mutableStateOf("") }
 +
-+    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand, e.motion)) }.start() }
++    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand, e.motion, e.lut)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
 +    fun commit(new: List<Clip>) = commitEdit(edit.copy(clips = new))
 +    val goBack = { persist(edit); onBack() }
@@ -1346,6 +1407,11 @@ index 0000000..45da844
 +        val cb = Composition.Builder(sequences)
 +        val vfx = mutableListOf<Effect>()
 +        vfx.addAll(filterEffects(edit.filter))
++        // A .cube LUT, if the project has one: the same grade the preview shows, burnt into the export.
++        edit.lut?.let { path ->
++            val cube = Lut.read(File(path))
++            if (cube != null) vfx.add(androidx.media3.effect.SingleColorLut.createFromCube(cube.colors))
++        }
 +        // Keyframes: the zoom and the drift run from their first value to their last over the whole video.
 +        if (edit.motion.kind != 0) {
 +            val span = total.coerceAtLeast(1)
@@ -1402,6 +1468,14 @@ index 0000000..45da844
 +            val b = withContext(Dispatchers.IO) { store.importImage(uri) }
 +            if (b != null) { commitEdit(edit.copy(brand = b)); panel = "brand" }
 +            else Toast.makeText(ctx, "Could not read that image. Try a PNG or JPG.", Toast.LENGTH_LONG).show()
++        }
++    }
++
++    val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++        if (uri != null) scope.launch {
++            val path = withContext(Dispatchers.IO) { store.importLut(uri) }
++            if (path != null) { commitEdit(edit.copy(lut = path)); panel = "filter" }
++            else Toast.makeText(ctx, "That file is not a 3D .cube LUT.", Toast.LENGTH_LONG).show()
 +        }
 +    }
 +
@@ -1512,6 +1586,16 @@ index 0000000..45da844
 +                commitEdit(edit.copy(motion = Motion(1)))
 +                Log.i("concat", "smoke: motion: zoom in set")
 +            }
++            // A tiny identity .cube, so the export run also proves the LUT path.
++            val cubeFile = File(ctx.filesDir, "smoke-lut.cube")
++            runCatching {
++                val sb = StringBuilder("TITLE \"smoke\"\nLUT_3D_SIZE 2\n")
++                for (b in 0..1) for (g in 0..1) for (r in 0..1) sb.append("$r.0 $g.0 $b.0\n")
++                cubeFile.writeText(sb.toString())
++            }
++            val cube = Lut.read(cubeFile)
++            Log.i("concat", "smoke: lut: ${cube?.size ?: 0} cube read")
++            if (cube != null) commitEdit(edit.copy(lut = cubeFile.absolutePath))
 +            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
 +            startExport(720, 2_000_000)
 +        }
@@ -1633,6 +1717,12 @@ index 0000000..45da844
 +            val f = edit.filter
 +            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
 +                listOf("None", "Warm", "Cool", "B&W", "Vivid").forEachIndexed { i, n -> ToolChip(n, on = f.look == i) { commitEdit(edit.copy(filter = f.copy(look = i))) } }
++            }
++            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
++                ToolChip(if (edit.lut == null) "Import LUT" else "Change LUT", on = edit.lut != null) { lutPicker.launch(arrayOf("*/*")) }
++                if (edit.lut != null) ToolChip("No LUT") { commitEdit(edit.copy(lut = null)) }
++                Text(if (edit.lut == null) "A .cube file from Premiere, Resolve or a LUT pack." else File(edit.lut!!).name,
++                    color = Ink3, fontFamily = Body, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp))
 +            }
 +            listOf(Triple("Brightness", f.brightness) { v: Float -> f.copy(brightness = v) }, Triple("Contrast", f.contrast) { v: Float -> f.copy(contrast = v) }, Triple("Saturation", f.saturation) { v: Float -> f.copy(saturation = v) }).forEach { (n, v, mk) ->
 +                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1901,10 +1991,10 @@ index 0000000..45da844
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000..bcd646c
+index 0000000..ca76a39
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,170 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -1956,10 +2046,10 @@ index 0000000..bcd646c
 +data class Brand(val path: String, val name: String, val pos: Int = 3, val size: Int = 2, val opacity: Float = 0.85f)
 +
 +/** Everything an undo step has to bring back. */
-+data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion())
++data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null)
 +
-+data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion()) {
-+    val edit: Edit get() = Edit(clips, texts, music, filter, brand, motion)
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null) {
++    val edit: Edit get() = Edit(clips, texts, music, filter, brand, motion, lut)
 +}
 +
 +/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
@@ -1979,6 +2069,7 @@ index 0000000..bcd646c
 +            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble())) }
 +            p.brand?.let { b -> put("brand", JSONObject().put("path", b.path).put("name", b.name).put("pos", b.pos).put("size", b.size).put("opacity", b.opacity.toDouble())) }
 +            put("motion", JSONObject().put("kind", p.motion.kind))
++            p.lut?.let { put("lut", it) }
 +        }.put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
 +        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
 +        tmp.renameTo(File(dir, p.id + ".json"))
@@ -2001,7 +2092,8 @@ index 0000000..bcd646c
 +            Brand(it.getString("path"), it.optString("name", "Logo"), it.optInt("pos", 3), it.optInt("size", 2), it.optDouble("opacity", 0.85).toFloat())
 +        }?.takeIf { File(it.path).exists() }
 +        val motion = o.optJSONObject("motion")?.let { Motion(it.optInt("kind", 0)) } ?: Motion()
-+        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand, motion)
++        val lut = o.optString("lut", "").takeIf { it.isNotEmpty() && File(it).exists() }
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand, motion, lut)
 +    } catch (e: Exception) { null }
 +
 +    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
@@ -2022,6 +2114,13 @@ index 0000000..bcd646c
 +        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
 +        val ms = Probe.duration(out.absolutePath)
 +        if (ms <= 0) { out.delete(); null } else Music(out.absolutePath, "Music", ms)
++    } catch (e: Exception) { null }
++
++    /** Copies a picked .cube LUT into the app and returns its path, or null when it is not a LUT. */
++    fun importLut(uri: Uri): String? = try {
++        val out = File(mediaDir, UUID.randomUUID().toString() + ".cube")
++        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
++        if (Lut.read(out) == null) { out.delete(); null } else out.absolutePath
 +    } catch (e: Exception) { null }
 +
 +    /** Copies a picked logo into the app and returns it as the project's brand mark. */
