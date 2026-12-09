@@ -816,6 +816,142 @@ index 0000000..b5336d3
 +        </activity>
 +    </application>
 +</manifest>
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Beat.kt b/android-native/gw-src/java/studio/greenwave/editor/Beat.kt
+new file mode 100644
+index 0000000..0d911aa
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Beat.kt
+@@ -0,0 +1,130 @@
++package studio.greenwave.editor
++
++import android.media.MediaCodec
++import android.media.MediaExtractor
++import android.media.MediaFormat
++import kotlin.math.sqrt
++
++/**
++ * Finds the beats in a file's own sound, so Beat sync can cut on them.
++ *
++ * It decodes the audio to 16-bit PCM and measures loudness every 20 ms. A beat is a window that is
++ * clearly louder than the few windows before it: a drum hit or a downbeat. Beats closer together
++ * than 250 ms are dropped, so a busy fill does not turn into a dozen cuts.
++ */
++object Beat {
++    private const val WINDOW_MS = 20L
++    private const val MIN_GAP_MS = 250L
++
++    /** Beat times in source ms, oldest first. Empty when the file has no audio this can measure. */
++    fun find(path: String): List<Long> {
++        val energy = energy(path) ?: return emptyList()
++        if (energy.size < 12) return emptyList()
++        // How much louder each window is than the eight before it.
++        val flux = FloatArray(energy.size)
++        for (i in 1 until energy.size) {
++            var sum = 0.0
++            var n = 0
++            for (j in (i - 8).coerceAtLeast(0) until i) { sum += energy[j]; n++ }
++            val avg = if (n == 0) 0.0 else sum / n
++            flux[i] = (energy[i] - avg).coerceAtLeast(0.0).toFloat()
++        }
++        var mean = 0.0
++        for (v in flux) mean += v
++        mean /= flux.size
++        var variance = 0.0
++        for (v in flux) variance += (v - mean) * (v - mean)
++        variance /= flux.size
++        val threshold = mean + 0.8 * sqrt(variance)
++        if (threshold <= 0.0) return emptyList()
++        val beats = mutableListOf<Long>()
++        var lastMs = -MIN_GAP_MS
++        for (i in 1 until flux.size - 1) {
++            if (flux[i] < threshold) continue
++            if (flux[i] < flux[i - 1] || flux[i] < flux[i + 1]) continue
++            val ms = i * WINDOW_MS
++            if (ms - lastMs < MIN_GAP_MS) continue
++            beats.add(ms)
++            lastMs = ms
++        }
++        return beats
++    }
++
++    /** Loudness per 20 ms window as mean square, or null when the file has no audio track this can decode. */
++    private fun energy(path: String): FloatArray? {
++        val extractor = MediaExtractor()
++        var codec: MediaCodec? = null
++        return try {
++            extractor.setDataSource(path)
++            var track = -1
++            for (i in 0 until extractor.trackCount) {
++                val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
++                if (mime.startsWith("audio/")) { track = i; break }
++            }
++            if (track < 0) return null
++            extractor.selectTrack(track)
++            val format = extractor.getTrackFormat(track)
++            val mime = format.getString(MediaFormat.KEY_MIME)!!
++            // Only plain 16-bit PCM output is handled; anything else is skipped rather than cut wrong.
++            if (format.containsKey("pcm-format") && format.getInteger("pcm-format") != 2) return null
++            val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8000)
++            val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
++            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
++            if (durationUs <= 0) return null
++            val windows = ((durationUs / 1000) / WINDOW_MS).toInt().coerceAtLeast(1)
++            val energy = DoubleArray(windows)
++            val frames = IntArray(windows)
++            codec = MediaCodec.createDecoderByType(mime)
++            codec.configure(format, null, null, 0)
++            codec.start()
++            val info = MediaCodec.BufferInfo()
++            var eos = false
++            var guard = 0
++            while (!eos && guard++ < 20000) {
++                val inIdx = codec.dequeueInputBuffer(10_000)
++                if (inIdx >= 0) {
++                    val buf = codec.getInputBuffer(inIdx)!!
++                    val n = extractor.readSampleData(buf, 0)
++                    if (n < 0) codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
++                    else { codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0); extractor.advance() }
++                }
++                var outIdx = codec.dequeueOutputBuffer(info, 10_000)
++                while (outIdx >= 0) {
++                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) eos = true
++                    if (info.size > 0) {
++                        val out = codec.getOutputBuffer(outIdx)!!
++                        val bytes = ByteArray(info.size)
++                        out.get(bytes)
++                        val frameBytes = 2 * channels
++                        val total = bytes.size / frameBytes
++                        var f = 0
++                        while (f < total) {
++                            var acc = 0.0
++                            for (ch in 0 until channels) {
++                                val at = f * frameBytes + ch * 2
++                                if (at + 1 < bytes.size) {
++                                    val v = ((bytes[at + 1].toInt() shl 8) or (bytes[at].toInt() and 0xff)).toShort() / 32768.0
++                                    acc += v * v
++                                }
++                            }
++                            val tMs = info.presentationTimeUs / 1000 + f * 1000L / rate
++                            val w = (tMs / WINDOW_MS).toInt()
++                            if (w in 0 until windows) { energy[w] += acc / channels; frames[w]++ }
++                            f += 2 // every other frame is plenty for a 20 ms level
++                        }
++                    }
++                    codec.releaseOutputBuffer(outIdx, false)
++                    outIdx = codec.dequeueOutputBuffer(info, 0)
++                }
++            }
++            if (frames.sum() == 0) return null
++            FloatArray(windows) { i -> if (frames[i] == 0) 0f else (energy[i] / frames[i]).toFloat() }
++        } catch (e: Exception) {
++            null
++        } finally {
++            runCatching { codec?.stop() }
++            runCatching { codec?.release() }
++            runCatching { extractor.release() }
++        }
++    }
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt b/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt
 new file mode 100644
 index 0000000..3711acd
@@ -839,10 +975,10 @@ index 0000000..3711acd
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000..a2d05c6
+index 0000000..d062c24
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,833 @@
+@@ -0,0 +1,888 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1127,6 +1263,7 @@ index 0000000..a2d05c6
 +    var exported by remember { mutableStateOf<Uri?>(null) }
 +    var silenceLevel by remember { mutableIntStateOf(1) }
 +    var silenceNote by remember { mutableStateOf("") }
++    var beatNote by remember { mutableStateOf("") }
 +
 +    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
@@ -1289,6 +1426,42 @@ index 0000000..a2d05c6
 +        return removed
 +    }
 +
++    /**
++     * Beat sync: cuts the selected clip where the music hits, so every cut lands on a beat.
++     * With a music track the beats come from the music at this clip's place on the timeline;
++     * without one they come from the clip's own sound. Returns how many pieces the clip became.
++     */
++    suspend fun splitAtBeats(idx: Int): Int {
++        val list = edit.clips
++        val c = list.getOrNull(idx) ?: return 0
++        var startOnTimeline = 0L
++        for (i in 0 until idx) startOnTimeline += list[i].lengthMs
++        val music = edit.music
++        val times = withContext(Dispatchers.IO) {
++            if (music != null) {
++                Beat.find(music.path)
++                    .filter { it >= startOnTimeline && it < startOnTimeline + c.lengthMs }
++                    .map { c.startMs + ((it - startOnTimeline) * c.speed).toLong() }
++            } else {
++                Beat.find(c.path).filter { it > c.startMs && it < c.endMs }
++            }
++        }
++        if (BuildConfig.SMOKE) Log.i("concat", "smoke: beats found ${times.size}")
++        if (times.isEmpty()) return 0
++        val edges = mutableListOf(c.startMs)
++        for (t in times.distinct().sorted()) {
++            if (t - edges.last() >= 250 && c.endMs - t >= 250) edges.add(t)
++        }
++        if (edges.size < 2) return 0
++        edges.add(c.endMs)
++        val made = edges.zipWithNext { a, b ->
++            c.copy(id = java.util.UUID.randomUUID().toString(), startMs = a, endMs = b)
++        }
++        commit(list.toMutableList().also { l -> l.removeAt(idx); l.addAll(idx, made) })
++        selected = idx
++        return made.size
++    }
++
 +    LaunchedEffect(auto) {
 +        if (auto) {
 +            delay(1500)
@@ -1307,6 +1480,8 @@ index 0000000..a2d05c6
 +            }
 +            val peaks = withContext(Dispatchers.IO) { Waveform.load(clips[0].path, ctx.filesDir) }
 +            Log.i("concat", "smoke: waveform: ${peaks?.size ?: 0} buckets, peak ${peaks?.maxOrNull() ?: 0f}")
++            val beatCount = withContext(Dispatchers.IO) { Beat.find(clips[0].path).size }
++            Log.i("concat", "smoke: beats: $beatCount on the clip")
 +            val beforeSilence = edit.clips.size
 +            val cutMs = removeSilenceAt(0, 2)
 +            Log.i("concat", "smoke: auto silence: $beforeSilence -> ${edit.clips.size} clips, removed ${cutMs}ms")
@@ -1493,6 +1668,21 @@ index 0000000..a2d05c6
 +                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
 +            )
 +        }
++        if (panel == "beats") {
++            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                ToolChip("Cut at beats") {
++                    scope.launch {
++                        val n = splitAtBeats(sel)
++                        beatNote = if (n > 1) "Cut into $n pieces, each one on a beat" else "No clear beats found in this clip"
++                    }
++                }
++            }
++            Text(
++                if (beatNote.isNotEmpty()) beatNote else "Cuts this clip where the music hits, so every cut lands on a beat. Add music first to cut on it. Undo brings the clip back.",
++                color = if (beatNote.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 12.sp,
++                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
++            )
++        }
 +        if (panel == "text") {
 +            val ti = selText.coerceIn(-1, edit.texts.lastIndex)
 +            if (ti < 0) Text("Tap Text to add a line at the playhead", color = Ink3, fontFamily = Body, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
@@ -1553,6 +1743,7 @@ index 0000000..a2d05c6
 +            ToolChip("Speed", on = panel == "speed") { panel = if (panel == "speed") "" else "speed" }
 +            ToolChip("Volume", on = panel == "volume") { panel = if (panel == "volume") "" else "volume" }
 +            ToolChip("Silence", on = panel == "silence") { panel = if (panel == "silence") "" else "silence" }
++            ToolChip("Beats", on = panel == "beats") { panel = if (panel == "beats") "" else "beats" }
 +            ToolChip("Brand", on = panel == "brand") { panel = if (panel == "brand") "" else "brand" }
 +            ToolChip("Duplicate") { commit(clips.toMutableList().also { it.add(sel + 1, it[sel].copy(id = java.util.UUID.randomUUID().toString())) }) }
 +            ToolChip("Move left") { if (sel > 0) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel - 1) }); selected = sel - 1 } }
