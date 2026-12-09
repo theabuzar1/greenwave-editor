@@ -952,6 +952,161 @@ index 00000000..0d911aa8
 +        }
 +    }
 +}
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Duck.kt b/android-native/gw-src/java/studio/greenwave/editor/Duck.kt
+new file mode 100644
+index 00000000..1b68bb11
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Duck.kt
+@@ -0,0 +1,149 @@
++package studio.greenwave.editor
++
++import androidx.media3.common.C
++import androidx.media3.common.audio.AudioProcessor
++import androidx.media3.common.audio.BaseAudioProcessor
++import java.nio.ByteBuffer
++import kotlin.math.abs
++import kotlin.math.log10
++import kotlin.math.max
++import kotlin.math.pow
++
++/**
++ * Music that steps back while someone is talking, and the hiss that comes with a phone recording.
++ *
++ * Both are small audio processors that sit in the export's music and clip tracks. The ducking reads
++ * the loudness of the clips' own sound window by window, so the music drops where a voice is and
++ * comes back up where it is quiet. The noise gate pulls down whatever sits below a floor, which is
++ * room tone and hiss, and leaves the voice alone.
++ */
++class GainCurve(private val gains: FloatArray, private val windowMs: Long = Duck.WINDOW_MS) {
++    /** The gain at [seconds] into the track, straight-line between the two windows it falls between. */
++    fun at(seconds: Float): Float {
++        if (gains.isEmpty()) return 1f
++        val pos = seconds * 1000f / windowMs
++        val i = pos.toInt().coerceIn(0, gains.lastIndex)
++        val j = (i + 1).coerceAtMost(gains.lastIndex)
++        val f = (pos - i).coerceIn(0f, 1f)
++        return gains[i] + (gains[j] - gains[i]) * f
++    }
++}
++
++object Duck {
++    const val WINDOW_MS = 50L
++
++    /** dBFS at or above which a window counts as someone talking. */
++    private const val SPEECH_DB = -42f
++
++    /** How far the music steps back while they talk. */
++    private const val FLOOR = 0.22f
++
++    /**
++     * The music's gain, window by window, over the whole timeline: 1 while nobody talks, [floor]
++     * under a voice, easing in and out so it is not a jump.
++     */
++    fun curve(clips: List<Clip>, totalMs: Long, floor: Float = FLOOR): FloatArray {
++        val windows = (totalMs / WINDOW_MS).toInt().coerceAtLeast(1)
++        val speech = BooleanArray(windows)
++        val cache = HashMap<String, FloatArray?>()
++        var offset = 0L
++        for (c in clips) {
++            val env = cache.getOrPut(c.path) { Silence.loudness(c.path) }
++            val speed = if (c.speed <= 0f) 1f else c.speed
++            if (env != null) {
++                var src = c.startMs
++                while (src < c.endMs) {
++                    val w = (src / WINDOW_MS).toInt()
++                    val at = offset + ((src - c.startMs) / speed).toLong()
++                    val tw = (at / WINDOW_MS).toInt()
++                    if (w in env.indices && tw in speech.indices && env[w] > SPEECH_DB) speech[tw] = true
++                    src += WINDOW_MS
++                }
++            }
++            offset += c.lengthMs
++        }
++        // Ease: down quickly when the voice starts, up slowly when it stops.
++        val down = 0.35f
++        val up = 0.10f
++        val gains = FloatArray(windows)
++        var g = 1f
++        for (i in 0 until windows) {
++            val target = if (speech[i]) floor else 1f
++            g += (target - g) * (if (target < g) down else up)
++            gains[i] = g
++        }
++        return gains
++    }
++}
++
++/** Plays [curve] over a track, by its own sample count, so the drop lands where the voice is. */
++class GainAudioProcessor(private val curve: GainCurve) : BaseAudioProcessor() {
++    private var frames = 0L
++
++    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
++        AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, C.ENCODING_PCM_16BIT)
++
++    override fun queueInput(inputBuffer: ByteBuffer) {
++        val channels = inputAudioFormat.channelCount
++        val bytesPerFrame = inputAudioFormat.bytesPerFrame
++        val count = inputBuffer.remaining() / bytesPerFrame
++        val samples = ShortArray(count * channels)
++        inputBuffer.asShortBuffer().get(samples)
++        inputBuffer.position(inputBuffer.position() + count * bytesPerFrame)
++        val out = replaceOutputBuffer(count * bytesPerFrame)
++        val rate = inputAudioFormat.sampleRate.coerceAtLeast(1).toFloat()
++        for (f in 0 until count) {
++            val g = curve.at((frames + f) / rate)
++            for (ch in 0 until channels) {
++                val v = (samples[f * channels + ch] * g).toInt().coerceIn(-32768, 32767)
++                out.putShort(v.toShort())
++            }
++        }
++        frames += count
++    }
++
++    override fun onFlush() { frames = 0L }
++
++    override fun isActive(): Boolean = true
++}
++
++/**
++ * Noise reduction as a downward expander: whatever sits under [thresholdDb] is pulled down to
++ * [floorGain], which is the room tone and the hiss, while the voice stays where it is. The level
++ * follows the sound with a fast attack and a slow release, so the ends of words are not chopped.
++ */
++class NoiseGateProcessor(
++    private val thresholdDb: Float = -45f,
++    private val floorGain: Float = 0.25f,
++) : BaseAudioProcessor() {
++    private var env = 0f
++
++    override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
++        AudioProcessor.AudioFormat(inputAudioFormat.sampleRate, inputAudioFormat.channelCount, C.ENCODING_PCM_16BIT)
++
++    override fun queueInput(inputBuffer: ByteBuffer) {
++        val channels = inputAudioFormat.channelCount
++        val bytesPerFrame = inputAudioFormat.bytesPerFrame
++        val count = inputBuffer.remaining() / bytesPerFrame
++        val samples = ShortArray(count * channels)
++        inputBuffer.asShortBuffer().get(samples)
++        inputBuffer.position(inputBuffer.position() + count * bytesPerFrame)
++        val out = replaceOutputBuffer(count * bytesPerFrame)
++        for (f in 0 until count) {
++            var peak = 0f
++            for (ch in 0 until channels) peak = max(peak, abs(samples[f * channels + ch] / 32768f))
++            // Fast to catch a voice, slow to let it go.
++            env = if (peak > env) env + (peak - env) * 0.5f else env * 0.995f
++            val db = if (env <= 1e-6f) -90f else (20f * log10(env))
++            val g = if (db < thresholdDb) floorGain else 1f
++            for (ch in 0 until channels) {
++                val v = (samples[f * channels + ch] * g).toInt().coerceIn(-32768, 32767)
++                out.putShort(v.toShort())
++            }
++        }
++    }
++
++    override fun onFlush() { env = 0f }
++
++    override fun isActive(): Boolean = true
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Fade.kt b/android-native/gw-src/java/studio/greenwave/editor/Fade.kt
 new file mode 100644
 index 00000000..36774a50
@@ -1077,10 +1232,10 @@ index 00000000..2eb5a429
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 00000000..006171c7
+index 00000000..105cf8b8
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,969 @@
+@@ -0,0 +1,976 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1369,7 +1524,7 @@ index 00000000..006171c7
 +    var silenceNote by remember { mutableStateOf("") }
 +    var beatNote by remember { mutableStateOf("") }
 +
-+    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand, e.motion, e.lut)) }.start() }
++    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand, e.motion, e.lut, e.denoise)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
 +    fun commit(new: List<Clip>) = commitEdit(edit.copy(clips = new))
 +    val goBack = { persist(edit); onBack() }
@@ -1443,6 +1598,7 @@ index 00000000..006171c7
 +                    putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(c.volume))
 +                })
 +            }
++            if (edit.denoise) audio.add(NoiseGateProcessor())
 +            EditedMediaItem.Builder(c.toMediaItem()).setEffects(Effects(audio, video)).build()
 +        }
 +        val sequences = mutableListOf(EditedMediaItemSequence(items))
@@ -1454,7 +1610,9 @@ index 00000000..006171c7
 +                putChannelMixingMatrix(ChannelMixingMatrix.create(1, 2).scaleBy(m.volume))
 +                putChannelMixingMatrix(ChannelMixingMatrix.create(2, 2).scaleBy(m.volume))
 +            }
-+            sequences.add(EditedMediaItemSequence(listOf(EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(Effects(listOf(mix), emptyList())).build())))
++            val musicAudio = mutableListOf<AudioProcessor>(mix)
++            if (m.duck) musicAudio.add(GainAudioProcessor(GainCurve(Duck.curve(clips, total.coerceAtLeast(1).toLong()))))
++            sequences.add(EditedMediaItemSequence(listOf(EditedMediaItem.Builder(mi).setRemoveVideo(true).setEffects(Effects(musicAudio, emptyList())).build())))
 +        }
 +        val cb = Composition.Builder(sequences)
 +        val vfx = mutableListOf<Effect>()
@@ -1615,8 +1773,11 @@ index 00000000..006171c7
 +            }
 +            val musicLen = Probe.duration(clips[0].path)
 +            if (musicLen > 0) {
-+                commitEdit(edit.copy(music = Music(clips[0].path, "SmokeTune", musicLen, 0.5f)))
++                commitEdit(edit.copy(music = Music(clips[0].path, "SmokeTune", musicLen, 0.5f, duck = true), denoise = true))
 +                Log.i("concat", "smoke: music set: SmokeTune ${musicLen}ms at 50%")
++                val curve = Duck.curve(edit.clips, edit.clips.sumOf { it.lengthMs }.coerceAtLeast(1))
++                Log.i("concat", "smoke: duck: ${curve.count { it < 0.5f } * 100 / curve.size}% of the music under a voice, lowest gain ${"%.2f".format(curve.minOrNull() ?: 1f)}")
++                Log.i("concat", "smoke: denoise: on")
 +            }
 +            val peaks = withContext(Dispatchers.IO) { Waveform.load(clips[0].path, ctx.filesDir) }
 +            Log.i("concat", "smoke: waveform: ${peaks?.size ?: 0} buckets, peak ${peaks?.maxOrNull() ?: 0f}")
@@ -1892,6 +2053,7 @@ index 00000000..006171c7
 +            ToolChip(if (m == null) "Pick a song" else "Change song") { onMusic() }
 +            if (m != null) {
 +                listOf(0.25f, 0.5f, 1f).forEach { v -> ToolChip("${(v * 100).toInt()}%", on = m.volume == v) { commitEdit(edit.copy(music = m.copy(volume = v))) } }
++                ToolChip("Duck under voice", on = m.duck) { commitEdit(edit.copy(music = m.copy(duck = !m.duck))) }
 +                ToolChip("Remove") { commitEdit(edit.copy(music = null)) }
 +            }
 +        }
@@ -2052,10 +2214,10 @@ index 00000000..006171c7
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 00000000..db1979ae
+index 00000000..555400f0
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,171 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -2095,7 +2257,7 @@ index 00000000..db1979ae
 +)
 +
 +/** A music or voice track under the whole video, from its start. */
-+data class Music(val path: String, val name: String, val lengthMs: Long, val volume: Float = 1f)
++data class Music(val path: String, val name: String, val lengthMs: Long, val volume: Float = 1f, val duck: Boolean = false)
 +
 +/** A look and three sliders for the whole video. look: 0 none, 1 warm, 2 cool, 3 black and white, 4 vivid. Sliders are -1..1. */
 +data class Filter(val look: Int = 0, val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f)
@@ -2107,10 +2269,10 @@ index 00000000..db1979ae
 +data class Brand(val path: String, val name: String, val pos: Int = 3, val size: Int = 2, val opacity: Float = 0.85f)
 +
 +/** Everything an undo step has to bring back. */
-+data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null)
++data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null, val denoise: Boolean = false)
 +
-+data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null) {
-+    val edit: Edit get() = Edit(clips, texts, music, filter, brand, motion, lut)
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null, val motion: Motion = Motion(), val lut: String? = null, val denoise: Boolean = false) {
++    val edit: Edit get() = Edit(clips, texts, music, filter, brand, motion, lut, denoise)
 +}
 +
 +/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
@@ -2127,10 +2289,11 @@ index 00000000..db1979ae
 +        val ta = JSONArray()
 +        p.texts.forEach { t -> ta.put(JSONObject().put("id", t.id).put("text", t.text).put("start", t.startMs).put("end", t.endMs).put("color", t.color).put("size", t.size).put("pos", t.pos)) }
 +        val o = JSONObject().put("texts", ta).put("filter", JSONObject().put("look", p.filter.look).put("b", p.filter.brightness.toDouble()).put("c", p.filter.contrast.toDouble()).put("s", p.filter.saturation.toDouble())).apply {
-+            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble())) }
++            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble()).put("duck", m.duck)) }
 +            p.brand?.let { b -> put("brand", JSONObject().put("path", b.path).put("name", b.name).put("pos", b.pos).put("size", b.size).put("opacity", b.opacity.toDouble())) }
 +            put("motion", JSONObject().put("kind", p.motion.kind).put("fade", p.motion.fade))
 +            p.lut?.let { put("lut", it) }
++            put("denoise", p.denoise)
 +        }.put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
 +        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
 +        tmp.renameTo(File(dir, p.id + ".json"))
@@ -2146,7 +2309,7 @@ index 00000000..db1979ae
 +        val texts = if (ta == null) emptyList() else (0 until ta.length()).map { ta.getJSONObject(it) }.map {
 +            TextItem(it.getString("id"), it.getString("text"), it.getLong("start"), it.getLong("end"), it.getLong("color"), it.optInt("size", 2), it.optInt("pos", 2))
 +        }
-+        val mo = o.optJSONObject("music")?.let { Music(it.getString("path"), it.getString("name"), it.getLong("length"), it.optDouble("volume", 1.0).toFloat()) }?.takeIf { File(it.path).exists() }
++        val mo = o.optJSONObject("music")?.let { Music(it.getString("path"), it.getString("name"), it.getLong("length"), it.optDouble("volume", 1.0).toFloat(), it.optBoolean("duck", false)) }?.takeIf { File(it.path).exists() }
 +        val fo = o.optJSONObject("filter")
 +        val filter = if (fo == null) Filter() else Filter(fo.optInt("look"), fo.optDouble("b").toFloat(), fo.optDouble("c").toFloat(), fo.optDouble("s").toFloat())
 +        val brand = o.optJSONObject("brand")?.let {
@@ -2154,7 +2317,7 @@ index 00000000..db1979ae
 +        }?.takeIf { File(it.path).exists() }
 +        val motion = o.optJSONObject("motion")?.let { Motion(it.optInt("kind", 0), it.optInt("fade", 0)) } ?: Motion()
 +        val lut = o.optString("lut", "").takeIf { it.isNotEmpty() && File(it).exists() }
-+        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand, motion, lut)
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand, motion, lut, o.optBoolean("denoise", false))
 +    } catch (e: Exception) { null }
 +
 +    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
@@ -2262,10 +2425,10 @@ index 00000000..50442c39
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Silence.kt b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
 new file mode 100644
-index 00000000..161b3f9c
+index 00000000..1f97e6bb
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,144 @@
 +package studio.greenwave.editor
 +
 +import android.media.MediaCodec
@@ -2329,6 +2492,8 @@ index 00000000..161b3f9c
 +    }
 +
 +    /** Loudness per window in dBFS, or null when the file has no audio track this can decode. */
++    fun loudness(path: String): FloatArray? = decodeDb(path)
++
 +    private fun decodeDb(path: String): FloatArray? {
 +        val extractor = MediaExtractor()
 +        var codec: MediaCodec? = null
