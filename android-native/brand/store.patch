@@ -1,5 +1,5 @@
 diff --git a/android-native/app/build.gradle.kts b/android-native/app/build.gradle.kts
-index d76b6ab1ffcf47ef33914723aa025fb6a102a4f5..1b26a8cc5c46cae14cf89744cfef920a374b9ae2 100644
+index d76b6ab..1b26a8c 100644
 --- a/android-native/app/build.gradle.kts
 +++ b/android-native/app/build.gradle.kts
 @@ -67,6 +67,10 @@ android {
@@ -25,7 +25,7 @@ index d76b6ab1ffcf47ef33914723aa025fb6a102a4f5..1b26a8cc5c46cae14cf89744cfef920a
  
  // The app's words: the same locale files the desktop reads
 diff --git a/android-native/app/src/main/AndroidManifest.xml b/android-native/app/src/main/AndroidManifest.xml
-index e22c4683d343b7cebd4f0b226392f86ba5518f73..062df2a2a97db0bbb50f62fec010473424113235 100644
+index e22c468..062df2a 100644
 --- a/android-native/app/src/main/AndroidManifest.xml
 +++ b/android-native/app/src/main/AndroidManifest.xml
 @@ -9,7 +9,7 @@
@@ -39,7 +39,7 @@ index e22c4683d343b7cebd4f0b226392f86ba5518f73..062df2a2a97db0bbb50f62fec0104734
          android:maxSdkVersion="28" />
 diff --git a/android-native/app/src/main/java/app/concat/editor/Backup.kt b/android-native/app/src/main/java/app/concat/editor/Backup.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e2ffd8683e8627d402d3366b84808224b9f65dba
+index 0000000..e2ffd86
 --- /dev/null
 +++ b/android-native/app/src/main/java/app/concat/editor/Backup.kt
 @@ -0,0 +1,122 @@
@@ -166,7 +166,7 @@ index 0000000000000000000000000000000000000000..e2ffd8683e8627d402d3366b84808224
 +    }
 +}
 diff --git a/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt b/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
-index 77521f435402ee296dff925c16faec0859f086a7..9aa74bba8eb93f6ca02702969990faa0aef4cf73 100644
+index 77521f4..9aa74bb 100644
 --- a/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/api/ConcatApi.kt
 @@ -178,7 +178,18 @@ class ConcatApi(val engine: EngineBridge) {
@@ -189,7 +189,7 @@ index 77521f435402ee296dff925c16faec0859f086a7..9aa74bba8eb93f6ca02702969990faa0
          return (request(request) as? JSONArray)?.objects()?.map(PackageInfo::from) ?: emptyList()
      }
 diff --git a/android-native/app/src/main/java/app/concat/editor/api/Model.kt b/android-native/app/src/main/java/app/concat/editor/api/Model.kt
-index 0199f0857fd05e365129ec30db5965e033dcfdf2..a0c1835e0b0d676c1e9dc540eb5d0952533396fe 100644
+index 0199f08..a0c1835 100644
 --- a/android-native/app/src/main/java/app/concat/editor/api/Model.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/api/Model.kt
 @@ -129,6 +129,8 @@ data class Clip(
@@ -210,7 +210,7 @@ index 0199f0857fd05e365129ec30db5965e033dcfdf2..a0c1835e0b0d676c1e9dc540eb5d0952
                  }.sortedBy { it.start },
                  createdId = json.optString("createdId").ifEmpty { null },
 diff --git a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
-index d5f893b6cd8275ddc9d24205e0116f422bcad8a0..e10ed0ba0cab192371c2da6b335b2b5aa858a50f 100644
+index d5f893b..e10ed0b 100644
 --- a/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/export/ExportManager.kt
 @@ -63,7 +63,7 @@ sealed interface ExportState {
@@ -232,7 +232,7 @@ index d5f893b6cd8275ddc9d24205e0116f422bcad8a0..e10ed0ba0cab192371c2da6b335b2b5a
          val resolver = context.contentResolver
          val values = ContentValues().apply {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt b/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
-index 007e74ff40cd2d71b58253950215d4ff826f4b99..bd59f1e6c8f575fd2b1a2b41e154e89bd21552e4 100644
+index 007e74f..bd59f1e 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/components/Components.kt
 @@ -257,12 +257,14 @@ fun ToolButton(
@@ -266,7 +266,7 @@ index 007e74ff40cd2d71b58253950215d4ff826f4b99..bd59f1e6c8f575fd2b1a2b41e154e89b
              overflow = TextOverflow.Ellipsis,
          )
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
-index 9276754573ff811f4c61005984db7c9fefd5c203..a4bb080da4026fee538c8fa374366f46ffef877a 100644
+index 9276754..a4bb080 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Captions.kt
 @@ -86,7 +86,7 @@ import org.json.JSONObject
@@ -308,7 +308,7 @@ index 9276754573ff811f4c61005984db7c9fefd5c203..a4bb080da4026fee538c8fa374366f46
                          }
                      }
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
-index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd1437aadf 100644
+index 84f4abd..ef5fa1c 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Catalogue.kt
 @@ -83,6 +83,11 @@ class CatalogueViewModel(application: Application) : AndroidViewModel(applicatio
@@ -324,7 +324,7 @@ index 84f4abd43d963a06a3960efc99999fe2e22c53dc..ef5fa1c45528f929eb19e85365fd0abd
          if (_ui.value.loaded && _ui.value.error == null) return
          viewModelScope.launch {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
-index 8f49c1cd90c76ee645295061aaaef7fa35001543..1e05e057e5816fd8ddebaa34a9219abf7ef9beda 100644
+index 8f49c1c..1e05e05 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorScreen.kt
 @@ -115,7 +115,7 @@ private enum class Panel { Speed, Volume, Opacity, Fade, Crop, Mask, Animation,
@@ -407,7 +407,7 @@ index 8f49c1cd90c76ee645295061aaaef7fa35001543..1e05e057e5816fd8ddebaa34a9219abf
          if (selected.kind == ClipKind.Video || selected.kind == ClipKind.Audio) {
              val running = a.reversing
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
-index 9c0e85c9976c28186ad8c985c2b5a8cb035719ce..02240929aee308d1efb997e01177581f804c325b 100644
+index 9c0e85c..0224092 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/EditorViewModel.kt
 @@ -516,6 +516,14 @@ class EditorViewModel(application: Application, val path: String) : AndroidViewM
@@ -427,7 +427,7 @@ index 9c0e85c9976c28186ad8c985c2b5a8cb035719ce..02240929aee308d1efb997e01177581f
          change(t(if (clip.muted) R.string.phoneEditor_unmute else R.string.studio_mute)) { apply(Commands.updateClip(clip.id, JSONObject().put("muted", !clip.muted))) }
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..b27ffcd2078eda23bd5355e6cbbc6d16c05b463a
+index 0000000..b27ffcd
 --- /dev/null
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Hinglish.kt
 @@ -0,0 +1,96 @@
@@ -528,7 +528,7 @@ index 0000000000000000000000000000000000000000..b27ffcd2078eda23bd5355e6cbbc6d16
 +    private fun startsWithVowel(s: String) = s.first() in "aeiou"
 +}
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
-index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7e508782a 100644
+index 0f15004..f49a46c 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Panels.kt
 @@ -3,6 +3,7 @@
@@ -573,7 +573,7 @@ index 0f15004d340a0ee03dd8e3f3e65661bde7ad39c2..f49a46c5b2166d156449fb60d08d6ff7
      ) {
          when {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
-index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..9169fc66d789c819e3f509373f139f53c6daa525 100644
+index ab7888b..9169fc6 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/editor/Timeline.kt
 @@ -484,6 +484,18 @@ fun Timeline(
@@ -596,7 +596,7 @@ index ab7888be6667eacd1e845d08721fb9ef8d42a3fc..9169fc66d789c819e3f509373f139f53
              // The selection: a thick lime frame and chunky white handles.
              val chosen = view.clip(selected)
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
-index 44b69fadf54769df1c68c99ac918719cbfe5f16c..600ec8e92bafb34a460299f452042d9b23cb0fa8 100644
+index 44b69fa..600ec8e 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/projects/ProjectsScreen.kt
 @@ -279,7 +279,7 @@ fun ProjectsScreen(
@@ -610,7 +610,7 @@ index 44b69fadf54769df1c68c99ac918719cbfe5f16c..600ec8e92bafb34a460299f452042d9b
                  if (ui.fake) {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..22d27ccbfd699c96637f7d1f978b5094e55be98c
+index 0000000..22d27cc
 --- /dev/null
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/HelpBot.kt
 @@ -0,0 +1,63 @@
@@ -678,7 +678,7 @@ index 0000000000000000000000000000000000000000..22d27ccbfd699c96637f7d1f978b5094
 +    }
 +}
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
-index b69e168beffaff14e69c90c0bd5a4d0cd8905808..d6c765f06ebca3cf10d67c67f2ec5d652901dbf8 100644
+index b69e168..d6c765f 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/settings/SettingsScreen.kt
 @@ -108,6 +108,9 @@ fun SettingsScreen(onBack: () -> Unit, model: SettingsViewModel = viewModel()) {
@@ -757,7 +757,7 @@ index b69e168beffaff14e69c90c0bd5a4d0cd8905808..d6c765f06ebca3cf10d67c67f2ec5d65
  @Composable
  private fun LanguageRow() {
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
-index 30579c0f1d46a751887347f6bcebbacc8061ca09..a933b20b973e0a09a13bf3508cde0f24ecdbc38e 100644
+index 30579c0..a933b20 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/theme/Theme.kt
 @@ -31,7 +31,7 @@ import app.concat.editor.api.ClipKind
@@ -770,7 +770,7 @@ index 30579c0f1d46a751887347f6bcebbacc8061ca09..a933b20b973e0a09a13bf3508cde0f24
      val page = Color(0xFFF5F1E6)
      val launchPanel = Color(0xFFEFE9DA)
 diff --git a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
-index e162c6aa7ae0148f8572d358a488a238a490c571..d5ba80d2e677b60228f530c9b95a89735b61521e 100644
+index e162c6a..d5ba80d 100644
 --- a/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
 +++ b/android-native/app/src/main/java/app/concat/editor/ui/update/UpdatePrompt.kt
 @@ -16,7 +16,7 @@ import java.net.HttpURLConnection
@@ -784,7 +784,7 @@ index e162c6aa7ae0148f8572d358a488a238a490c571..d5ba80d2e677b60228f530c9b95a8973
  data class UpdateInfo(val versionCode: Long, val url: String, val notes: String)
 diff --git a/android-native/gw-src/AndroidManifest.xml b/android-native/gw-src/AndroidManifest.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..b5336d399455c880614abb99ba9dee1e7104d481
+index 0000000..b5336d3
 --- /dev/null
 +++ b/android-native/gw-src/AndroidManifest.xml
 @@ -0,0 +1,28 @@
@@ -818,7 +818,7 @@ index 0000000000000000000000000000000000000000..b5336d399455c880614abb99ba9dee1e
 +</manifest>
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt b/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b2947441d95
+index 0000000..3711acd
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/GwApp.kt
 @@ -0,0 +1,15 @@
@@ -839,7 +839,7 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..94c60c5e12c928ad4d78311301e85ec437ebe000
+index 0000000..a2d05c6
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 @@ -0,0 +1,833 @@
@@ -1260,12 +1260,12 @@ index 0000000000000000000000000000000000000000..94c60c5e12c928ad4d78311301e85ec4
 +     * so the rest of the editor (preview, export, undo) needs no special case.
 +     * Returns how many ms were cut, 0 when nothing was.
 +     */
-+    suspend fun removeSilenceAt(idx: Int, level: Int): Int {
++    suspend fun removeSilenceAt(idx: Int, level: Int): Long {
 +        val list = edit.clips
-+        val c = list.getOrNull(idx) ?: return 0
++        val c = list.getOrNull(idx) ?: return 0L
 +        val cuts = withContext(Dispatchers.IO) { Silence.find(c.path, level) }
 +        if (BuildConfig.SMOKE) Log.i("concat", "smoke: silence found ${cuts.size} quiet stretches")
-+        if (cuts.isEmpty()) return 0
++        if (cuts.isEmpty()) return 0L
 +        val kept = mutableListOf<Pair<Long, Long>>()
 +        var cur = c.startMs
 +        for (cut in cuts.sortedBy { it.startMs }) {
@@ -1277,12 +1277,12 @@ index 0000000000000000000000000000000000000000..94c60c5e12c928ad4d78311301e85ec4
 +        }
 +        if (cur < c.endMs) kept.add(cur to c.endMs)
 +        val parts = kept.filter { it.second - it.first >= 150L }
-+        if (parts.isEmpty()) return 0
++        if (parts.isEmpty()) return 0L
 +        // Too choppy to be useful (and cutting that fine loses more than it gains): leave the clip alone.
-+        if (parts.size > 40) return -1
++        if (parts.size > 40) return -1L
 +        val removed = (c.endMs - c.startMs) - parts.sumOf { it.second - it.first }
 +        // Never gut a clip: if the levels said almost all of it is quiet, leave it alone instead.
-+        if (removed <= 0 || removed > (c.endMs - c.startMs) * 7 / 10) return 0
++        if (removed <= 0 || removed > (c.endMs - c.startMs) * 7 / 10) return 0L
 +        val made = parts.map { (s, e) -> c.copy(id = java.util.UUID.randomUUID().toString(), startMs = s, endMs = e) }
 +        commit(list.toMutableList().also { l -> l.removeAt(idx); l.addAll(idx, made) })
 +        selected = idx
@@ -1678,7 +1678,7 @@ index 0000000000000000000000000000000000000000..94c60c5e12c928ad4d78311301e85ec4
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..071f97be138459567b0fd2568a1ab70ec6694405
+index 0000000..071f97b
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 @@ -0,0 +1,156 @@
@@ -1840,7 +1840,7 @@ index 0000000000000000000000000000000000000000..071f97be138459567b0fd2568a1ab70e
 +fun clipWord(n: Int) = if (n == 1) "1 clip" else "$n clips"
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Silence.kt b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..161b3f9c3d6c04cc7d1ea3dd7e34faec4dbbaf6d
+index 0000000..161b3f9
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
 @@ -0,0 +1,142 @@
@@ -1988,7 +1988,7 @@ index 0000000000000000000000000000000000000000..161b3f9c3d6c04cc7d1ea3dd7e34faec
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33c27a43a8
+index 0000000..e1017a1
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 @@ -0,0 +1,59 @@
@@ -2053,7 +2053,7 @@ index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..96d47185e8f54744d57ac8e8498cb739ad09f06d
+index 0000000..96d4718
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
 @@ -0,0 +1,102 @@
@@ -2161,7 +2161,7 @@ index 0000000000000000000000000000000000000000..96d47185e8f54744d57ac8e8498cb739
 +}
 diff --git a/android-native/gw-src/res/values/gw.xml b/android-native/gw-src/res/values/gw.xml
 new file mode 100644
-index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a98573202094f1ed63e
+index 0000000..cca299a
 --- /dev/null
 +++ b/android-native/gw-src/res/values/gw.xml
 @@ -0,0 +1,9 @@
@@ -2175,7 +2175,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..c37a1e21811433508554cec98e465daa079da875 100644
+index d7ffe2f..c37a1e2 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -2188,7 +2188,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..c37a1e21811433508554cec98e465daa
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
 diff --git a/src/crates/concat-api/src/lib.rs b/src/crates/concat-api/src/lib.rs
-index 8ecef5008a98a1f08b6b17d73adb813c78d17483..89726e9266afcfb79738f1e5d810e684ec734127 100644
+index 8ecef50..89726e9 100644
 --- a/src/crates/concat-api/src/lib.rs
 +++ b/src/crates/concat-api/src/lib.rs
 @@ -505,6 +505,25 @@ impl Api {
@@ -2218,7 +2218,7 @@ index 8ecef5008a98a1f08b6b17d73adb813c78d17483..89726e9266afcfb79738f1e5d810e684
              Request::ShapesList => Ok(Reply::Shapes(shape_cards())),
              Request::ClipsBounds { path } => Ok(Reply::Bounds(self.bounds(&path)?)),
 diff --git a/src/crates/concat-api/src/message.rs b/src/crates/concat-api/src/message.rs
-index 8488a08f8191e1701e6645552bc3f5967988cd25..c425cfee9dcb440b5f8d04f377c7c74497fdc4fa 100644
+index 8488a08..c425cfe 100644
 --- a/src/crates/concat-api/src/message.rs
 +++ b/src/crates/concat-api/src/message.rs
 @@ -167,6 +167,16 @@ pub enum Request {
@@ -2239,7 +2239,7 @@ index 8488a08f8191e1701e6645552bc3f5967988cd25..c425cfee9dcb440b5f8d04f377c7c744
      #[serde(rename = "template.list")]
      TemplateList,
 diff --git a/src/crates/concat/locales/ar.json b/src/crates/concat/locales/ar.json
-index 27ee94b3f7291049c904023e82037ad4ed0fa05a..3852736438830b2e2f4d821bcfa12a1f8023594f 100644
+index 27ee94b..3852736 100644
 --- a/src/crates/concat/locales/ar.json
 +++ b/src/crates/concat/locales/ar.json
 @@ -561,7 +561,7 @@
@@ -2252,7 +2252,7 @@ index 27ee94b3f7291049c904023e82037ad4ed0fa05a..3852736438830b2e2f4d821bcfa12a1f
    "phoneExport.smaller": "ملف أصغر",
    "phoneJobs.didNotWork": "لم ينجح الأمر.",
 diff --git a/src/crates/concat/locales/az.json b/src/crates/concat/locales/az.json
-index 0a4dd9844414bf982a4c02be450c306b7d622dff..36b3fe70181709376fe76850f4a337062a2e735f 100644
+index 0a4dd98..36b3fe7 100644
 --- a/src/crates/concat/locales/az.json
 +++ b/src/crates/concat/locales/az.json
 @@ -561,7 +561,7 @@
@@ -2265,7 +2265,7 @@ index 0a4dd9844414bf982a4c02be450c306b7d622dff..36b3fe70181709376fe76850f4a33706
    "phoneExport.smaller": "Daha kiçik fayl",
    "phoneJobs.didNotWork": "Alınmadı.",
 diff --git a/src/crates/concat/locales/bn.json b/src/crates/concat/locales/bn.json
-index 2f50fb770c2e42ace45a04c5d3fd64d490030a39..7f2ed04f9b4d190410ff27d2a1fd67440384ffed 100644
+index 2f50fb7..7f2ed04 100644
 --- a/src/crates/concat/locales/bn.json
 +++ b/src/crates/concat/locales/bn.json
 @@ -561,7 +561,7 @@
@@ -2278,7 +2278,7 @@ index 2f50fb770c2e42ace45a04c5d3fd64d490030a39..7f2ed04f9b4d190410ff27d2a1fd6744
    "phoneExport.smaller": "ছোট ফাইল",
    "phoneJobs.didNotWork": "কাজ হয়নি।",
 diff --git a/src/crates/concat/locales/de.json b/src/crates/concat/locales/de.json
-index 2e81438a8a6da6cafdde15e25b996347f6c30a63..949761c631b84e2cae4591debcc63ea2c9896821 100644
+index 2e81438..949761c 100644
 --- a/src/crates/concat/locales/de.json
 +++ b/src/crates/concat/locales/de.json
 @@ -561,7 +561,7 @@
@@ -2291,7 +2291,7 @@ index 2e81438a8a6da6cafdde15e25b996347f6c30a63..949761c631b84e2cae4591debcc63ea2
    "phoneExport.smaller": "Kleinere Datei",
    "phoneJobs.didNotWork": "Es hat nicht funktioniert.",
 diff --git a/src/crates/concat/locales/en.json b/src/crates/concat/locales/en.json
-index d032feb16989aea1d3d18fa7b8e2869d2ada9d4f..cf6d3bc53bd1371380316f24174ab04f30bf5cd7 100644
+index d032feb..cf6d3bc 100644
 --- a/src/crates/concat/locales/en.json
 +++ b/src/crates/concat/locales/en.json
 @@ -561,7 +561,7 @@
@@ -2304,7 +2304,7 @@ index d032feb16989aea1d3d18fa7b8e2869d2ada9d4f..cf6d3bc53bd1371380316f24174ab04f
    "phoneExport.smaller": "Smaller file",
    "phoneJobs.didNotWork": "It did not work.",
 diff --git a/src/crates/concat/locales/es.json b/src/crates/concat/locales/es.json
-index 3eea68f16513aa23e79a7f1c2208c7c4b751a2e2..0c624aa7a7e4702e8041a59b8c59fb78e7d09dba 100644
+index 3eea68f..0c624aa 100644
 --- a/src/crates/concat/locales/es.json
 +++ b/src/crates/concat/locales/es.json
 @@ -561,7 +561,7 @@
@@ -2317,7 +2317,7 @@ index 3eea68f16513aa23e79a7f1c2208c7c4b751a2e2..0c624aa7a7e4702e8041a59b8c59fb78
    "phoneExport.smaller": "Archivo más pequeño",
    "phoneJobs.didNotWork": "No funcionó.",
 diff --git a/src/crates/concat/locales/fa.json b/src/crates/concat/locales/fa.json
-index e29f417e49dfacc40fafce645d11e48dce486692..273ff333bb4652dda67a96630abc3bff9dd5e74e 100644
+index e29f417..273ff33 100644
 --- a/src/crates/concat/locales/fa.json
 +++ b/src/crates/concat/locales/fa.json
 @@ -561,7 +561,7 @@
@@ -2330,7 +2330,7 @@ index e29f417e49dfacc40fafce645d11e48dce486692..273ff333bb4652dda67a96630abc3bff
    "phoneExport.smaller": "فایل کوچک‌تر",
    "phoneJobs.didNotWork": "انجام نشد.",
 diff --git a/src/crates/concat/locales/fr.json b/src/crates/concat/locales/fr.json
-index ad78dc66f69d50eccc17dab12a0ac710235cd637..1aa1abe79c8f95db461e2f7b79992ff4d83c9251 100644
+index ad78dc6..1aa1abe 100644
 --- a/src/crates/concat/locales/fr.json
 +++ b/src/crates/concat/locales/fr.json
 @@ -561,7 +561,7 @@
@@ -2343,7 +2343,7 @@ index ad78dc66f69d50eccc17dab12a0ac710235cd637..1aa1abe79c8f95db461e2f7b79992ff4
    "phoneExport.smaller": "Fichier plus léger",
    "phoneJobs.didNotWork": "Ça n'a pas fonctionné.",
 diff --git a/src/crates/concat/locales/he.json b/src/crates/concat/locales/he.json
-index 28455c2f3e686e82f9e122405b1770aa14eb369c..a10484a068ed78b75add2f0bbcbb65ee93d2cf71 100644
+index 28455c2..a10484a 100644
 --- a/src/crates/concat/locales/he.json
 +++ b/src/crates/concat/locales/he.json
 @@ -561,7 +561,7 @@
@@ -2356,7 +2356,7 @@ index 28455c2f3e686e82f9e122405b1770aa14eb369c..a10484a068ed78b75add2f0bbcbb65ee
    "phoneExport.smaller": "קובץ קטן יותר",
    "phoneJobs.didNotWork": "זה לא הצליח.",
 diff --git a/src/crates/concat/locales/hi.json b/src/crates/concat/locales/hi.json
-index 1a64b6910afa98b9ad0ab775c7d1a68c2af26ba9..6c286c6571e92e3b75e7313e19b7f214850b690a 100644
+index 1a64b69..6c286c6 100644
 --- a/src/crates/concat/locales/hi.json
 +++ b/src/crates/concat/locales/hi.json
 @@ -561,7 +561,7 @@
@@ -2369,7 +2369,7 @@ index 1a64b6910afa98b9ad0ab775c7d1a68c2af26ba9..6c286c6571e92e3b75e7313e19b7f214
    "phoneExport.smaller": "छोटी फ़ाइल",
    "phoneJobs.didNotWork": "यह नहीं हो सका।",
 diff --git a/src/crates/concat/locales/hr.json b/src/crates/concat/locales/hr.json
-index 1b0c715f194ac50ab45d3a8059e4f81e3227b04f..76f95f457973b21376aeb7f2448e7182fac43d82 100644
+index 1b0c715..76f95f4 100644
 --- a/src/crates/concat/locales/hr.json
 +++ b/src/crates/concat/locales/hr.json
 @@ -561,7 +561,7 @@
@@ -2382,7 +2382,7 @@ index 1b0c715f194ac50ab45d3a8059e4f81e3227b04f..76f95f457973b21376aeb7f2448e7182
    "phoneExport.smaller": "Manja datoteka",
    "phoneJobs.didNotWork": "Nije uspjelo.",
 diff --git a/src/crates/concat/locales/hu.json b/src/crates/concat/locales/hu.json
-index 3f29cb187ce0a2d4ac56c7900fffab6b1b1c6d27..782124751d14d5d5ad70490bdcdbc5f7b0755feb 100644
+index 3f29cb1..7821247 100644
 --- a/src/crates/concat/locales/hu.json
 +++ b/src/crates/concat/locales/hu.json
 @@ -561,7 +561,7 @@
@@ -2395,7 +2395,7 @@ index 3f29cb187ce0a2d4ac56c7900fffab6b1b1c6d27..782124751d14d5d5ad70490bdcdbc5f7
    "phoneExport.smaller": "Kisebb fájl",
    "phoneJobs.didNotWork": "Nem sikerült.",
 diff --git a/src/crates/concat/locales/id.json b/src/crates/concat/locales/id.json
-index 3886b01013a5d7d1bea6fbc861a2ad57d18a5db1..3e5ce371be0eee1a118a04f11fa3166e3b9d4d1b 100644
+index 3886b01..3e5ce37 100644
 --- a/src/crates/concat/locales/id.json
 +++ b/src/crates/concat/locales/id.json
 @@ -561,7 +561,7 @@
@@ -2408,7 +2408,7 @@ index 3886b01013a5d7d1bea6fbc861a2ad57d18a5db1..3e5ce371be0eee1a118a04f11fa3166e
    "phoneExport.smaller": "File lebih kecil",
    "phoneJobs.didNotWork": "Tidak berhasil.",
 diff --git a/src/crates/concat/locales/it.json b/src/crates/concat/locales/it.json
-index 7f9bce854c059a2126cf831a2cc664a1ef03a61a..851e2c1798c37bffeaba0d23ff6aef43b0667d89 100644
+index 7f9bce8..851e2c1 100644
 --- a/src/crates/concat/locales/it.json
 +++ b/src/crates/concat/locales/it.json
 @@ -561,7 +561,7 @@
@@ -2421,7 +2421,7 @@ index 7f9bce854c059a2126cf831a2cc664a1ef03a61a..851e2c1798c37bffeaba0d23ff6aef43
    "phoneExport.smaller": "File più piccolo",
    "phoneJobs.didNotWork": "Non ha funzionato.",
 diff --git a/src/crates/concat/locales/ja.json b/src/crates/concat/locales/ja.json
-index 719b1ec8fb54cc8ad841794decd0523c30cca362..bb99985c0c9427b6da70f6171937e63ea5f6e146 100644
+index 719b1ec..bb99985 100644
 --- a/src/crates/concat/locales/ja.json
 +++ b/src/crates/concat/locales/ja.json
 @@ -561,7 +561,7 @@
@@ -2434,7 +2434,7 @@ index 719b1ec8fb54cc8ad841794decd0523c30cca362..bb99985c0c9427b6da70f6171937e63e
    "phoneExport.smaller": "ファイルを小さく",
    "phoneJobs.didNotWork": "うまくいきませんでした。",
 diff --git a/src/crates/concat/locales/ko.json b/src/crates/concat/locales/ko.json
-index d12e9ce6cfb076f3840bc0c5c8be7828be1e6bf1..4a9508acdf4e371360df9e140b8d7f102ba866fa 100644
+index d12e9ce..4a9508a 100644
 --- a/src/crates/concat/locales/ko.json
 +++ b/src/crates/concat/locales/ko.json
 @@ -561,7 +561,7 @@
@@ -2447,7 +2447,7 @@ index d12e9ce6cfb076f3840bc0c5c8be7828be1e6bf1..4a9508acdf4e371360df9e140b8d7f10
    "phoneExport.smaller": "더 작은 파일",
    "phoneJobs.didNotWork": "작업을 완료하지 못했습니다.",
 diff --git a/src/crates/concat/locales/nl.json b/src/crates/concat/locales/nl.json
-index 9738ba156849ee5a9d6be40f744c71142d60d214..d3c89c787cc25e3cc4b30c1604a305d11c077615 100644
+index 9738ba1..d3c89c7 100644
 --- a/src/crates/concat/locales/nl.json
 +++ b/src/crates/concat/locales/nl.json
 @@ -561,7 +561,7 @@
@@ -2460,7 +2460,7 @@ index 9738ba156849ee5a9d6be40f744c71142d60d214..d3c89c787cc25e3cc4b30c1604a305d1
    "phoneExport.smaller": "Kleiner bestand",
    "phoneJobs.didNotWork": "Het werkte niet.",
 diff --git a/src/crates/concat/locales/pl.json b/src/crates/concat/locales/pl.json
-index 457fe191e10fe08349b637720d683d481703a13e..e59a34be080465273e0fac83e3bed7177f94d083 100644
+index 457fe19..e59a34b 100644
 --- a/src/crates/concat/locales/pl.json
 +++ b/src/crates/concat/locales/pl.json
 @@ -561,7 +561,7 @@
@@ -2473,7 +2473,7 @@ index 457fe191e10fe08349b637720d683d481703a13e..e59a34be080465273e0fac83e3bed717
    "phoneExport.smaller": "Mniejszy plik",
    "phoneJobs.didNotWork": "Nie udało się.",
 diff --git a/src/crates/concat/locales/pt-BR.json b/src/crates/concat/locales/pt-BR.json
-index d84d1665d5e07c5354bdd49fed45bb09fe6ce1a0..fe08aeb3b7efa2bf7a9e9667ce0da1081a9ddc76 100644
+index d84d166..fe08aeb 100644
 --- a/src/crates/concat/locales/pt-BR.json
 +++ b/src/crates/concat/locales/pt-BR.json
 @@ -561,7 +561,7 @@
@@ -2486,7 +2486,7 @@ index d84d1665d5e07c5354bdd49fed45bb09fe6ce1a0..fe08aeb3b7efa2bf7a9e9667ce0da108
    "phoneExport.smaller": "Arquivo menor",
    "phoneJobs.didNotWork": "Não funcionou.",
 diff --git a/src/crates/concat/locales/ru.json b/src/crates/concat/locales/ru.json
-index c2a2bb33505100bffadda05c0919328b0b18964b..6318f1bff57bef22507e6af941e97929897f6ce3 100644
+index c2a2bb3..6318f1b 100644
 --- a/src/crates/concat/locales/ru.json
 +++ b/src/crates/concat/locales/ru.json
 @@ -561,7 +561,7 @@
@@ -2499,7 +2499,7 @@ index c2a2bb33505100bffadda05c0919328b0b18964b..6318f1bff57bef22507e6af941e97929
    "phoneExport.smaller": "Файл поменьше",
    "phoneJobs.didNotWork": "Не получилось.",
 diff --git a/src/crates/concat/locales/th.json b/src/crates/concat/locales/th.json
-index 129e3cd0b5623e4ef60549f63a178603c70796fd..f38018592f4d3abcd9f30b230af97ee8950c6a36 100644
+index 129e3cd..f380185 100644
 --- a/src/crates/concat/locales/th.json
 +++ b/src/crates/concat/locales/th.json
 @@ -561,7 +561,7 @@
@@ -2512,7 +2512,7 @@ index 129e3cd0b5623e4ef60549f63a178603c70796fd..f38018592f4d3abcd9f30b230af97ee8
    "phoneExport.smaller": "ไฟล์เล็กลง",
    "phoneJobs.didNotWork": "ไม่สำเร็จ",
 diff --git a/src/crates/concat/locales/tr.json b/src/crates/concat/locales/tr.json
-index 83b5ec73073dc38967f5889595e33bc955590cd0..eeca8873244d2f283d3ee415be86b0a2b03389dc 100644
+index 83b5ec7..eeca887 100644
 --- a/src/crates/concat/locales/tr.json
 +++ b/src/crates/concat/locales/tr.json
 @@ -561,7 +561,7 @@
@@ -2525,7 +2525,7 @@ index 83b5ec73073dc38967f5889595e33bc955590cd0..eeca8873244d2f283d3ee415be86b0a2
    "phoneExport.smaller": "Daha küçük dosya",
    "phoneJobs.didNotWork": "Çalışmadı.",
 diff --git a/src/crates/concat/locales/uk.json b/src/crates/concat/locales/uk.json
-index f8728671671721b272b78e7926d0e5bb502c283c..6fdc7d9b5139baab630029dd67c3cf3e42c50373 100644
+index f872867..6fdc7d9 100644
 --- a/src/crates/concat/locales/uk.json
 +++ b/src/crates/concat/locales/uk.json
 @@ -561,7 +561,7 @@
@@ -2538,7 +2538,7 @@ index f8728671671721b272b78e7926d0e5bb502c283c..6fdc7d9b5139baab630029dd67c3cf3e
    "phoneExport.smaller": "Менший файл",
    "phoneJobs.didNotWork": "Не вийшло.",
 diff --git a/src/crates/concat/locales/ur.json b/src/crates/concat/locales/ur.json
-index c5eec18521dbfa46008303a55c2c135642218b46..3e433b7278e5fa9ee78a69bd6e8c9252ad618d42 100644
+index c5eec18..3e433b7 100644
 --- a/src/crates/concat/locales/ur.json
 +++ b/src/crates/concat/locales/ur.json
 @@ -561,7 +561,7 @@
@@ -2551,7 +2551,7 @@ index c5eec18521dbfa46008303a55c2c135642218b46..3e433b7278e5fa9ee78a69bd6e8c9252
    "phoneExport.smaller": "چھوٹی فائل",
    "phoneJobs.didNotWork": "کام نہیں ہوا۔",
 diff --git a/src/crates/concat/locales/vi.json b/src/crates/concat/locales/vi.json
-index 14b0a22cd8ca36af0b53ee218e902ea76e6fb517..98eba828a27d7460c46c1dd0c2f94b2fcc171b85 100644
+index 14b0a22..98eba82 100644
 --- a/src/crates/concat/locales/vi.json
 +++ b/src/crates/concat/locales/vi.json
 @@ -561,7 +561,7 @@
@@ -2564,7 +2564,7 @@ index 14b0a22cd8ca36af0b53ee218e902ea76e6fb517..98eba828a27d7460c46c1dd0c2f94b2f
    "phoneExport.smaller": "Tệp nhỏ hơn",
    "phoneJobs.didNotWork": "Không thực hiện được.",
 diff --git a/src/crates/concat/locales/zh-Hans.json b/src/crates/concat/locales/zh-Hans.json
-index 4809e13367db72e7abb8c03d368b8b6f6a9605fa..2e3bd94049472229c2ef2b291bc2ab91f8b7c564 100644
+index 4809e13..2e3bd94 100644
 --- a/src/crates/concat/locales/zh-Hans.json
 +++ b/src/crates/concat/locales/zh-Hans.json
 @@ -561,7 +561,7 @@
@@ -2577,7 +2577,7 @@ index 4809e13367db72e7abb8c03d368b8b6f6a9605fa..2e3bd94049472229c2ef2b291bc2ab91
    "phoneExport.smaller": "文件更小",
    "phoneJobs.didNotWork": "未能完成。",
 diff --git a/src/crates/concat/locales/zh-TW.json b/src/crates/concat/locales/zh-TW.json
-index 2bb5654bc9e0d9d681a631741eb7744f5e65183e..d213f0c488049fe7613382b7ccc147687244fcd7 100644
+index 2bb5654..d213f0c 100644
 --- a/src/crates/concat/locales/zh-TW.json
 +++ b/src/crates/concat/locales/zh-TW.json
 @@ -561,7 +561,7 @@
