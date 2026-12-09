@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..6530ef2d2dbc0880599a0369ba27ba1f6ef91bce
+index 0000000000000000000000000000000000000000..94c60c5e12c928ad4d78311301e85ec437ebe000
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,827 @@
+@@ -0,0 +1,833 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1276,8 +1276,10 @@ index 0000000000000000000000000000000000000000..6530ef2d2dbc0880599a0369ba27ba1f
 +            cur = maxOf(cur, e)
 +        }
 +        if (cur < c.endMs) kept.add(cur to c.endMs)
-+        val parts = kept.filter { it.second - it.first >= 150L }.take(40)
++        val parts = kept.filter { it.second - it.first >= 150L }
 +        if (parts.isEmpty()) return 0
++        // Too choppy to be useful (and cutting that fine loses more than it gains): leave the clip alone.
++        if (parts.size > 40) return -1
 +        val removed = (c.endMs - c.startMs) - parts.sumOf { it.second - it.first }
 +        // Never gut a clip: if the levels said almost all of it is quiet, leave it alone instead.
 +        if (removed <= 0 || removed > (c.endMs - c.startMs) * 7 / 10) return 0
@@ -1477,7 +1479,11 @@ index 0000000000000000000000000000000000000000..6530ef2d2dbc0880599a0369ba27ba1f
 +                ToolChip("Remove from clip") {
 +                    scope.launch {
 +                        val ms = removeSilenceAt(sel, silenceLevel)
-+                        silenceNote = if (ms > 0) "Cut ${timecode(ms)} of silence" else "No silence found in this clip"
++                        silenceNote = when {
++                            ms > 0 -> "Cut ${timecode(ms)} of silence"
++                            ms < 0 -> "Too many gaps at this level. Try Gentle."
++                            else -> "No silence found in this clip"
++                        }
 +                    }
 +                }
 +            }
