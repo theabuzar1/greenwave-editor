@@ -1758,10 +1758,10 @@ index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..e57698c16fd0940d973cfc9886941c2c5a94283b
+index 0000000000000000000000000000000000000000..96d47185e8f54744d57ac8e8498cb739ad09f06d
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Waveform.kt
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,102 @@
 +package studio.greenwave.editor
 +
 +import android.media.MediaCodec
@@ -1808,8 +1808,7 @@ index 0000000000000000000000000000000000000000..e57698c16fd0940d973cfc9886941c2c
 +            val format = extractor.getTrackFormat(track)
 +            val mime = format.getString(MediaFormat.KEY_MIME)!!
 +            // Only plain 16-bit PCM output is handled; anything else is skipped rather than drawn wrong.
-+            if (format.containsKey(MediaFormat.KEY_PCM_FORMAT) &&
-+                format.getInteger(MediaFormat.KEY_PCM_FORMAT) != 2 /* PCM_16BIT */) return null
++            if (format.containsKey("pcm-format") && format.getInteger("pcm-format") != 2 /* ENCODING_PCM_16BIT */) return null
 +            val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
 +            val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
 +            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
