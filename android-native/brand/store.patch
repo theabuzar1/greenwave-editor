@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e82700d56f
+index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f2f2f5493
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,702 @@
+@@ -0,0 +1,759 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -1109,6 +1109,7 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +@Composable
 +fun EditorScreen(initial: Project, store: Store, auto: Boolean, added: List<Clip>, addTick: Int, musicIn: Music?, musicTick: Int, onMusic: () -> Unit, onAdd: () -> Unit, onBack: () -> Unit) {
 +    val ctx = LocalContext.current
++    val scope = rememberCoroutineScope()
 +    var edit by remember { mutableStateOf(initial.edit) }
 +    val clips = edit.clips
 +    val undo = remember { mutableStateListOf<Edit>() }
@@ -1122,6 +1123,8 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +    var exportText by remember { mutableStateOf<String?>(null) }
 +    var exportProgress by remember { mutableFloatStateOf(0f) }
 +    var exported by remember { mutableStateOf<Uri?>(null) }
++    var silenceLevel by remember { mutableIntStateOf(1) }
++    var silenceNote by remember { mutableStateOf("") }
 +
 +    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
@@ -1236,6 +1239,38 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +            }
 +        })
 +    }
++    /**
++     * Auto silence on one clip: finds its quiet stretches and replaces it with the parts that are left,
++     * so the rest of the editor (preview, export, undo) needs no special case.
++     * Returns how many ms were cut, 0 when nothing was.
++     */
++    suspend fun removeSilenceAt(idx: Int, level: Int): Int {
++        val list = edit.clips
++        val c = list.getOrNull(idx) ?: return 0
++        val cuts = withContext(Dispatchers.IO) { Silence.find(c.path, level) }
++        if (BuildConfig.SMOKE) Log.i("concat", "smoke: silence found ${cuts.size} quiet stretches")
++        if (cuts.isEmpty()) return 0
++        val kept = mutableListOf<Pair<Long, Long>>()
++        var cur = c.startMs
++        for (cut in cuts.sortedBy { it.startMs }) {
++            val s = cut.startMs.coerceIn(c.startMs, c.endMs)
++            val e = cut.endMs.coerceIn(c.startMs, c.endMs)
++            if (e <= cur) continue
++            if (s > cur) kept.add(cur to s)
++            cur = maxOf(cur, e)
++        }
++        if (cur < c.endMs) kept.add(cur to c.endMs)
++        val parts = kept.filter { it.second - it.first >= 150L }.take(40)
++        if (parts.isEmpty()) return 0
++        val removed = (c.endMs - c.startMs) - parts.sumOf { it.second - it.first }
++        // Never gut a clip: if the levels said almost all of it is quiet, leave it alone instead.
++        if (removed <= 0 || removed > (c.endMs - c.startMs) * 7 / 10) return 0
++        val made = parts.map { (s, e) -> c.copy(id = java.util.UUID.randomUUID().toString(), startMs = s, endMs = e) }
++        commit(list.toMutableList().also { l -> l.removeAt(idx); l.addAll(idx, made) })
++        selected = idx
++        return removed
++    }
++
 +    LaunchedEffect(auto) {
 +        if (auto) {
 +            delay(1500)
@@ -1254,6 +1289,9 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +            }
 +            val peaks = withContext(Dispatchers.IO) { Waveform.load(clips[0].path, ctx.filesDir) }
 +            Log.i("concat", "smoke: waveform: ${peaks?.size ?: 0} buckets, peak ${peaks?.maxOrNull() ?: 0f}")
++            val beforeSilence = edit.clips.size
++            val cutMs = removeSilenceAt(0, 2)
++            Log.i("concat", "smoke: auto silence: $beforeSilence -> ${edit.clips.size} clips, removed ${cutMs}ms")
 +            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
 +            startExport(720, 2_000_000)
 +        }
@@ -1372,6 +1410,24 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +                    commit(clips.toMutableList().also { it[sel] = it[sel].copy(volume = v) }) }
 +            }
 +        }
++        if (panel == "silence") {
++            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                listOf("Gentle" to 0, "Balanced" to 1, "Aggressive" to 2).forEach { (n, v) ->
++                    ToolChip(n, on = silenceLevel == v) { silenceLevel = v; silenceNote = "" }
++                }
++                ToolChip("Remove from clip") {
++                    scope.launch {
++                        val ms = removeSilenceAt(sel, silenceLevel)
++                        silenceNote = if (ms > 0) "Cut ${timecode(ms)} of silence" else "No silence found in this clip"
++                    }
++                }
++            }
++            Text(
++                if (silenceNote.isNotEmpty()) silenceNote else "Finds the quiet gaps in this clip and cuts them out. Undo brings them back.",
++                color = if (silenceNote.isNotEmpty()) Color.White else Ink3, fontFamily = Body, fontSize = 12.sp,
++                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
++            )
++        }
 +        if (panel == "text") {
 +            val ti = selText.coerceIn(-1, edit.texts.lastIndex)
 +            if (ti < 0) Text("Tap Text to add a line at the playhead", color = Ink3, fontFamily = Body, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp))
@@ -1431,6 +1487,7 @@ index 0000000000000000000000000000000000000000..638c9c334a8b9e93c4559bf4440e13e8
 +            }
 +            ToolChip("Speed", on = panel == "speed") { panel = if (panel == "speed") "" else "speed" }
 +            ToolChip("Volume", on = panel == "volume") { panel = if (panel == "volume") "" else "volume" }
++            ToolChip("Silence", on = panel == "silence") { panel = if (panel == "silence") "" else "silence" }
 +            ToolChip("Duplicate") { commit(clips.toMutableList().also { it.add(sel + 1, it[sel].copy(id = java.util.UUID.randomUUID().toString())) }) }
 +            ToolChip("Move left") { if (sel > 0) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel - 1) }); selected = sel - 1 } }
 +            ToolChip("Move right") { if (sel < clips.lastIndex) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel + 1) }); selected = sel + 1 } }
@@ -1691,6 +1748,154 @@ index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6e
 +}
 +
 +fun clipWord(n: Int) = if (n == 1) "1 clip" else "$n clips"
+diff --git a/android-native/gw-src/java/studio/greenwave/editor/Silence.kt b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..161b3f9c3d6c04cc7d1ea3dd7e34faec4dbbaf6d
+--- /dev/null
++++ b/android-native/gw-src/java/studio/greenwave/editor/Silence.kt
+@@ -0,0 +1,142 @@
++package studio.greenwave.editor
++
++import android.media.MediaCodec
++import android.media.MediaExtractor
++import android.media.MediaFormat
++import kotlin.math.log10
++import kotlin.math.max
++
++/**
++ * Finds the quiet stretches in a clip's own sound so Auto silence can cut them out.
++ *
++ * It decodes the file's audio to 16-bit PCM and measures loudness in 50 ms windows, then joins
++ * neighbouring quiet windows into a stretch. A stretch only counts when it is long enough for the
++ * chosen sensitivity, and a little of each edge is kept so words are not clipped.
++ */
++object Silence {
++    private const val WINDOW_MS = 50L
++    private const val EDGE_KEEP_MS = 120L
++
++    /** A quiet stretch of the source file, in source ms. */
++    data class Cut(val startMs: Long, val endMs: Long)
++
++    /** Level in dBFS below which a window counts as quiet. */
++    private fun floorDb(sensitivity: Int) = when (sensitivity) {
++        0 -> -48f // Gentle: only real silence
++        2 -> -30f // Aggressive: also takes quiet room tone
++        else -> -40f // Balanced
++    }
++
++    /** Shortest quiet stretch worth cutting. */
++    private fun minRunMs(sensitivity: Int) = when (sensitivity) {
++        0 -> 600L
++        2 -> 250L
++        else -> 400L
++    }
++
++    /** Quiet stretches of the whole file, in source ms. Empty when the file has no audio this can measure. */
++    fun find(path: String, sensitivity: Int): List<Cut> {
++        val db = decodeDb(path) ?: return emptyList()
++        if (db.isEmpty()) return emptyList()
++        val floor = floorDb(sensitivity)
++        val minRun = minRunMs(sensitivity)
++        val cuts = mutableListOf<Cut>()
++        var runStart = -1
++        for (i in db.indices) {
++            val quiet = db[i] < floor
++            if (quiet && runStart < 0) runStart = i
++            if (!quiet && runStart >= 0) {
++                addRun(cuts, runStart, i, minRun)
++                runStart = -1
++            }
++        }
++        if (runStart >= 0) addRun(cuts, runStart, db.size, minRun)
++        return cuts
++    }
++
++    private fun addRun(into: MutableList<Cut>, fromWindow: Int, toWindow: Int, minRunMs: Long) {
++        val start = fromWindow * WINDOW_MS + EDGE_KEEP_MS
++        val end = toWindow * WINDOW_MS - EDGE_KEEP_MS
++        if (end - start >= minRunMs) into.add(Cut(start, end))
++    }
++
++    /** Loudness per window in dBFS, or null when the file has no audio track this can decode. */
++    private fun decodeDb(path: String): FloatArray? {
++        val extractor = MediaExtractor()
++        var codec: MediaCodec? = null
++        return try {
++            extractor.setDataSource(path)
++            var track = -1
++            for (i in 0 until extractor.trackCount) {
++                val mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue
++                if (mime.startsWith("audio/")) { track = i; break }
++            }
++            if (track < 0) return null
++            extractor.selectTrack(track)
++            val format = extractor.getTrackFormat(track)
++            val mime = format.getString(MediaFormat.KEY_MIME)!!
++            // Only plain 16-bit PCM output is handled; anything else is skipped rather than cut wrong.
++            if (format.containsKey("pcm-format") && format.getInteger("pcm-format") != 2) return null
++            val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8000)
++            val channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 2)
++            val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
++            if (durationUs <= 0) return null
++            val windows = ((durationUs / 1000) / WINDOW_MS).toInt().coerceAtLeast(1)
++            val energy = DoubleArray(windows)
++            val frames = IntArray(windows)
++            codec = MediaCodec.createDecoderByType(mime)
++            codec.configure(format, null, null, 0)
++            codec.start()
++            val info = MediaCodec.BufferInfo()
++            var eos = false
++            var guard = 0
++            while (!eos && guard++ < 20000) {
++                val inIdx = codec.dequeueInputBuffer(10_000)
++                if (inIdx >= 0) {
++                    val buf = codec.getInputBuffer(inIdx)!!
++                    val n = extractor.readSampleData(buf, 0)
++                    if (n < 0) codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
++                    else { codec.queueInputBuffer(inIdx, 0, n, extractor.sampleTime, 0); extractor.advance() }
++                }
++                var outIdx = codec.dequeueOutputBuffer(info, 10_000)
++                while (outIdx >= 0) {
++                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) eos = true
++                    if (info.size > 0) {
++                        val out = codec.getOutputBuffer(outIdx)!!
++                        val bytes = ByteArray(info.size)
++                        out.get(bytes)
++                        val frameBytes = 2 * channels
++                        val total = bytes.size / frameBytes
++                        var f = 0
++                        while (f < total) {
++                            var acc = 0.0
++                            for (ch in 0 until channels) {
++                                val at = f * frameBytes + ch * 2
++                                if (at + 1 < bytes.size) {
++                                    val v = ((bytes[at + 1].toInt() shl 8) or (bytes[at].toInt() and 0xff)).toShort() / 32768.0
++                                    acc += v * v
++                                }
++                            }
++                            val tMs = info.presentationTimeUs / 1000 + f * 1000L / rate
++                            val w = (tMs / WINDOW_MS).toInt()
++                            if (w in 0 until windows) { energy[w] += acc / channels; frames[w]++ }
++                            f += 2 // every other frame is plenty for a 50 ms level
++                        }
++                    }
++                    codec.releaseOutputBuffer(outIdx, false)
++                    outIdx = codec.dequeueOutputBuffer(info, 0)
++                }
++            }
++            if (frames.sum() == 0) return null
++            FloatArray(windows) { i ->
++                if (frames[i] == 0) -90f else (10.0 * log10(max(energy[i] / frames[i], 1e-9))).toFloat()
++            }
++        } catch (e: Exception) {
++            null
++        } finally {
++            runCatching { codec?.stop() }
++            runCatching { codec?.release() }
++            runCatching { extractor.release() }
++        }
++    }
++}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Ui.kt b/android-native/gw-src/java/studio/greenwave/editor/Ui.kt
 new file mode 100644
 index 0000000000000000000000000000000000000000..e1017a151f0018831db36dc4ba829a33c27a43a8
@@ -1880,7 +2085,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..2d0dd0276dabfbe3869e13be60692b411e6761f5 100644
+index d7ffe2f7feb454024577a04e94528c4ca32d4314..1812bb9668674d93a43fb9707508662ccace05da 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -1888,7 +2093,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..2d0dd0276dabfbe3869e13be60692b41
  
  [workspace.package]
 -version = "0.3.1"
-+version = "0.3.5"
++version = "0.3.6"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
