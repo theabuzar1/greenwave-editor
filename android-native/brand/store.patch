@@ -839,10 +839,10 @@ index 0000000000000000000000000000000000000000..3711acd61c1e284dfecfd2a295689b29
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f2f2f5493
+index 0000000000000000000000000000000000000000..6530ef2d2dbc0880599a0369ba27ba1f6ef91bce
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/MainActivity.kt
-@@ -0,0 +1,759 @@
+@@ -0,0 +1,827 @@
 +@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 +
 +package studio.greenwave.editor
@@ -910,6 +910,7 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +import kotlinx.coroutines.launch
 +import kotlinx.coroutines.withContext
 +import java.io.File
++import java.io.FileOutputStream
 +import androidx.media3.common.audio.AudioProcessor
 +import androidx.media3.common.audio.ChannelMixingAudioProcessor
 +import androidx.media3.common.audio.ChannelMixingMatrix
@@ -931,6 +932,7 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +import android.text.Spanned
 +import android.text.style.ForegroundColorSpan
 +import androidx.media3.effect.OverlayEffect
++import androidx.media3.effect.BitmapOverlay
 +import androidx.media3.effect.OverlaySettings
 +import androidx.media3.effect.TextOverlay
 +import androidx.media3.effect.TextureOverlay
@@ -1126,7 +1128,7 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +    var silenceLevel by remember { mutableIntStateOf(1) }
 +    var silenceNote by remember { mutableStateOf("") }
 +
-+    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter)) }.start() }
++    fun persist(e: Edit) { Thread { store.save(Project(initial.id, initial.name, e.clips, 0, e.texts, e.music, e.filter, e.brand)) }.start() }
 +    fun commitEdit(e: Edit) { undo.add(edit); if (undo.size > 50) undo.removeAt(0); redo.clear(); edit = e; persist(e) }
 +    fun commit(new: List<Clip>) = commitEdit(edit.copy(clips = new))
 +    val goBack = { persist(edit); onBack() }
@@ -1206,7 +1208,13 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +        val cb = Composition.Builder(sequences)
 +        val vfx = mutableListOf<Effect>()
 +        vfx.addAll(filterEffects(edit.filter))
-+        if (edit.texts.isNotEmpty()) vfx.add(OverlayEffect(listOf<TextureOverlay>(TimedText(edit.texts))))
++        val overlays = mutableListOf<TextureOverlay>()
++        edit.brand?.let { b ->
++            val bmp = android.graphics.BitmapFactory.decodeFile(b.path)
++            if (bmp != null) overlays.add(BitmapOverlay.createStaticBitmapOverlay(bmp, brandSettings(b)))
++        }
++        if (edit.texts.isNotEmpty()) overlays.add(TimedText(edit.texts))
++        if (overlays.isNotEmpty()) vfx.add(OverlayEffect(overlays))
 +        if (height > 0) vfx.add(Presentation.createForHeight(height))
 +        if (vfx.isNotEmpty()) cb.setEffects(Effects(emptyList(), vfx))
 +        val composition = cb.build()
@@ -1239,6 +1247,14 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +            }
 +        })
 +    }
++    val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
++        if (uri != null) scope.launch {
++            val b = withContext(Dispatchers.IO) { store.importImage(uri) }
++            if (b != null) { commitEdit(edit.copy(brand = b)); panel = "brand" }
++            else Toast.makeText(ctx, "Could not read that image. Try a PNG or JPG.", Toast.LENGTH_LONG).show()
++        }
++    }
++
 +    /**
 +     * Auto silence on one clip: finds its quiet stretches and replaces it with the parts that are left,
 +     * so the rest of the editor (preview, export, undo) needs no special case.
@@ -1292,6 +1308,18 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +            val beforeSilence = edit.clips.size
 +            val cutMs = removeSilenceAt(0, 2)
 +            Log.i("concat", "smoke: auto silence: $beforeSilence -> ${edit.clips.size} clips, removed ${cutMs}ms")
++            val logoFile = File(ctx.filesDir, "smoke-logo.png")
++            runCatching {
++                val bmp = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)
++                val cv = android.graphics.Canvas(bmp)
++                cv.drawColor(android.graphics.Color.rgb(31, 138, 85))
++                cv.drawText("GW", 14f, 64f, android.graphics.Paint().apply { color = android.graphics.Color.WHITE; textSize = 38f })
++                FileOutputStream(logoFile).use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
++            }
++            if (logoFile.isFile) {
++                commitEdit(edit.copy(brand = Brand(logoFile.absolutePath, "SmokeLogo", 3, 2, 0.9f)))
++                Log.i("concat", "smoke: brand: logo set, ${logoFile.length()} bytes, bottom right")
++            }
 +            Log.i("concat", "smoke: exporting 720p at 2 Mbps (WhatsApp preset)")
 +            startExport(720, 2_000_000)
 +        }
@@ -1325,6 +1353,14 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +                    Text(t.text, color = Color(t.color), fontFamily = Display, fontWeight = FontWeight.ExtraBold, fontSize = sp,
 +                        modifier = Modifier.align(when (t.pos) { 0 -> Alignment.TopCenter; 1 -> Alignment.Center; else -> Alignment.BottomCenter }).padding(18.dp))
 +                }
++            }
++            edit.brand?.let { b ->
++                val logo = remember(b.path) { android.graphics.BitmapFactory.decodeFile(b.path)?.asImageBitmap() }
++                if (logo != null) Image(
++                    logo, "Logo", alpha = b.opacity,
++                    modifier = Modifier.align(when (b.pos) { 0 -> Alignment.TopStart; 1 -> Alignment.TopEnd; 2 -> Alignment.BottomStart; else -> Alignment.BottomEnd })
++                        .padding(14.dp).fillMaxWidth(when (b.size) { 1 -> 0.18f; 3 -> 0.42f; else -> 0.28f }),
++                )
 +            }
 +            if (exportText != null) {
 +                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color(0xCC000000)).padding(12.dp)) {
@@ -1410,6 +1446,29 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +                    commit(clips.toMutableList().also { it[sel] = it[sel].copy(volume = v) }) }
 +            }
 +        }
++        if (panel == "brand") {
++            val b = edit.brand
++            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
++                ToolChip(if (b == null) "Pick logo" else "Change logo") { logoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
++                if (b != null) {
++                    listOf("Top left" to 0, "Top right" to 1, "Bottom left" to 2, "Bottom right" to 3).forEach { (n, v) ->
++                        ToolChip(n, on = b.pos == v) { commitEdit(edit.copy(brand = b.copy(pos = v))) }
++                    }
++                    listOf("S" to 1, "M" to 2, "L" to 3).forEach { (n, v) ->
++                        ToolChip(n, on = b.size == v) { commitEdit(edit.copy(brand = b.copy(size = v))) }
++                    }
++                    listOf(0.5f, 0.85f, 1f).forEach { v ->
++                        ToolChip("${(v * 100).toInt()}%", on = b.opacity == v) { commitEdit(edit.copy(brand = b.copy(opacity = v))) }
++                    }
++                    ToolChip("Remove") { commitEdit(edit.copy(brand = null)) }
++                }
++            }
++            Text(
++                if (b == null) "Add your logo and it stays on the video from start to finish, in the export too." else "Logo: ${b.name}, ${(b.opacity * 100).toInt()}% opacity",
++                color = if (b == null) Ink3 else Color.White, fontFamily = Body, fontSize = 12.sp,
++                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
++            )
++        }
 +        if (panel == "silence") {
 +            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
 +                listOf("Gentle" to 0, "Balanced" to 1, "Aggressive" to 2).forEach { (n, v) ->
@@ -1488,6 +1547,7 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +            ToolChip("Speed", on = panel == "speed") { panel = if (panel == "speed") "" else "speed" }
 +            ToolChip("Volume", on = panel == "volume") { panel = if (panel == "volume") "" else "volume" }
 +            ToolChip("Silence", on = panel == "silence") { panel = if (panel == "silence") "" else "silence" }
++            ToolChip("Brand", on = panel == "brand") { panel = if (panel == "brand") "" else "brand" }
 +            ToolChip("Duplicate") { commit(clips.toMutableList().also { it.add(sel + 1, it[sel].copy(id = java.util.UUID.randomUUID().toString())) }) }
 +            ToolChip("Move left") { if (sel > 0) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel - 1) }); selected = sel - 1 } }
 +            ToolChip("Move right") { if (sel < clips.lastIndex) { commit(clips.toMutableList().also { java.util.Collections.swap(it, sel, sel + 1) }); selected = sel + 1 } }
@@ -1588,6 +1648,14 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +    }
 +}
 +
++/** Where the brand logo sits in the exported frame, and how big and how strong it is. */
++private fun brandSettings(b: Brand): OverlaySettings {
++    val x = if (b.pos == 0 || b.pos == 2) -0.82f else 0.82f
++    val y = if (b.pos == 0 || b.pos == 1) 0.82f else -0.82f
++    val scale = when (b.size) { 1 -> 0.18f; 3 -> 0.42f; else -> 0.28f }
++    return OverlaySettings.Builder().setBackgroundFrameAnchor(x, y).setScale(scale, scale).setAlphaScale(b.opacity).build()
++}
++
 +/** The look and sliders as effects, in the order they apply; the same list drives the preview and the export. */
 +fun filterEffects(f: Filter): List<Effect> {
 +    val out = mutableListOf<Effect>()
@@ -1604,10 +1672,10 @@ index 0000000000000000000000000000000000000000..cfe8d62be4ab23d3a6045b964781bf0f
 +}
 diff --git a/android-native/gw-src/java/studio/greenwave/editor/Model.kt b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
 new file mode 100644
-index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6ea9a03252
+index 0000000000000000000000000000000000000000..071f97be138459567b0fd2568a1ab70ec6694405
 --- /dev/null
 +++ b/android-native/gw-src/java/studio/greenwave/editor/Model.kt
-@@ -0,0 +1,140 @@
+@@ -0,0 +1,156 @@
 +package studio.greenwave.editor
 +
 +import android.content.Context
@@ -1652,11 +1720,14 @@ index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6e
 +/** A look and three sliders for the whole video. look: 0 none, 1 warm, 2 cool, 3 black and white, 4 vivid. Sliders are -1..1. */
 +data class Filter(val look: Int = 0, val brightness: Float = 0f, val contrast: Float = 0f, val saturation: Float = 0f)
 +
-+/** Everything an undo step has to bring back. */
-+data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter())
++/** A logo drawn over the whole video. pos: 0 top left, 1 top right, 2 bottom left, 3 bottom right. size: 1 small, 2 medium, 3 large. */
++data class Brand(val path: String, val name: String, val pos: Int = 3, val size: Int = 2, val opacity: Float = 0.85f)
 +
-+data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter()) {
-+    val edit: Edit get() = Edit(clips, texts, music, filter)
++/** Everything an undo step has to bring back. */
++data class Edit(val clips: List<Clip>, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null)
++
++data class Project(val id: String, val name: String, val clips: List<Clip>, val updated: Long, val texts: List<TextItem> = emptyList(), val music: Music? = null, val filter: Filter = Filter(), val brand: Brand? = null) {
++    val edit: Edit get() = Edit(clips, texts, music, filter, brand)
 +}
 +
 +/** Projects live as JSON files in the app's private folder; their videos are copied beside them, so they survive restarts. */
@@ -1674,6 +1745,7 @@ index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6e
 +        p.texts.forEach { t -> ta.put(JSONObject().put("id", t.id).put("text", t.text).put("start", t.startMs).put("end", t.endMs).put("color", t.color).put("size", t.size).put("pos", t.pos)) }
 +        val o = JSONObject().put("texts", ta).put("filter", JSONObject().put("look", p.filter.look).put("b", p.filter.brightness.toDouble()).put("c", p.filter.contrast.toDouble()).put("s", p.filter.saturation.toDouble())).apply {
 +            p.music?.let { m -> put("music", JSONObject().put("path", m.path).put("name", m.name).put("length", m.lengthMs).put("volume", m.volume.toDouble())) }
++            p.brand?.let { b -> put("brand", JSONObject().put("path", b.path).put("name", b.name).put("pos", b.pos).put("size", b.size).put("opacity", b.opacity.toDouble())) }
 +        }.put("id", p.id).put("name", p.name).put("updated", System.currentTimeMillis()).put("clips", arr)
 +        val tmp = File(dir, p.id + ".tmp"); tmp.writeText(o.toString())
 +        tmp.renameTo(File(dir, p.id + ".json"))
@@ -1692,7 +1764,10 @@ index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6e
 +        val mo = o.optJSONObject("music")?.let { Music(it.getString("path"), it.getString("name"), it.getLong("length"), it.optDouble("volume", 1.0).toFloat()) }?.takeIf { File(it.path).exists() }
 +        val fo = o.optJSONObject("filter")
 +        val filter = if (fo == null) Filter() else Filter(fo.optInt("look"), fo.optDouble("b").toFloat(), fo.optDouble("c").toFloat(), fo.optDouble("s").toFloat())
-+        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter)
++        val brand = o.optJSONObject("brand")?.let {
++            Brand(it.getString("path"), it.optString("name", "Logo"), it.optInt("pos", 3), it.optInt("size", 2), it.optDouble("opacity", 0.85).toFloat())
++        }?.takeIf { File(it.path).exists() }
++        Project(o.getString("id"), o.getString("name"), clips, o.optLong("updated"), texts, mo, filter, brand)
 +    } catch (e: Exception) { null }
 +
 +    fun list(): List<Project> = (dir.listFiles { f -> f.extension == "json" } ?: emptyArray()).mapNotNull { load(it) }.sortedByDescending { it.updated }
@@ -1713,6 +1788,15 @@ index 0000000000000000000000000000000000000000..dc4947a8e3862f054ef2e8e574c00f6e
 +        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
 +        val ms = Probe.duration(out.absolutePath)
 +        if (ms <= 0) { out.delete(); null } else Music(out.absolutePath, "Music", ms)
++    } catch (e: Exception) { null }
++
++    /** Copies a picked logo into the app and returns it as the project's brand mark. */
++    fun importImage(uri: Uri): Brand? = try {
++        val out = File(mediaDir, UUID.randomUUID().toString() + ".png")
++        ctx.contentResolver.openInputStream(uri)!!.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
++        val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
++        android.graphics.BitmapFactory.decodeFile(out.absolutePath, opts)
++        if (opts.outWidth <= 0 || opts.outHeight <= 0) { out.delete(); null } else Brand(out.absolutePath, "Logo")
 +    } catch (e: Exception) { null }
 +
 +    fun fromFile(f: File): Clip? {
@@ -2085,7 +2169,7 @@ index 0000000000000000000000000000000000000000..cca299ade7a9f4e0f3193a9857320209
 +    </style>
 +</resources>
 diff --git a/src/Cargo.toml b/src/Cargo.toml
-index d7ffe2f7feb454024577a04e94528c4ca32d4314..1812bb9668674d93a43fb9707508662ccace05da 100644
+index d7ffe2f7feb454024577a04e94528c4ca32d4314..c37a1e21811433508554cec98e465daa079da875 100644
 --- a/src/Cargo.toml
 +++ b/src/Cargo.toml
 @@ -3,7 +3,7 @@ resolver = "3"
@@ -2093,7 +2177,7 @@ index d7ffe2f7feb454024577a04e94528c4ca32d4314..1812bb9668674d93a43fb9707508662c
  
  [workspace.package]
 -version = "0.3.1"
-+version = "0.3.6"
++version = "0.3.7"
  edition = "2024"
  rust-version = "1.95"
  license = "AGPL-3.0-or-later"
